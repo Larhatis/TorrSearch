@@ -19,14 +19,14 @@ attrs==26.1.0
     # via
     #   jsonschema
     #   referencing
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
     #   requests
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via uvicorn
@@ -36,7 +36,7 @@ cryptography==50.0.2
     # via pyjwt
 defusedxml==0.7.1
     # via torsearch (pyproject.toml)
-fastapi==0.165.0
+fastapi==0.165.1
     # via torsearch (pyproject.toml)
 h11==0.16.0
     # via
@@ -45,15 +45,15 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpcore2==2.16.2 ; sys_platform != 'emscripten'
+httpcore2==2.17.1 ; sys_platform != 'emscripten'
     # via httpx2
 httptools==0.9.0
     # via uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   torsearch (pyproject.toml)
     #   respx
-httpx2==2.16.2
+httpx2==2.17.1
     # via mcp
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
@@ -87,11 +87,11 @@ mypy-extensions==1.2.0
     # via
     #   librt
     #   mypy
-opentelemetry-api==1.45.2
+opentelemetry-api==1.45.3
     # via
     #   fastapi
     #   mcp
-packaging==26.3
+packaging==26.4
     # via pytest
 pathspec==1.1.1
     # via mypy
@@ -125,7 +125,7 @@ python-multipart==0.0.34
     #   mcp
 pywin32==312 ; sys_platform == 'win32'
     # via mcp
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via
     #   torsearch (pyproject.toml)
     #   uvicorn
@@ -143,7 +143,7 @@ rpds-py==2026.9.1
     #   referencing
 ruff==0.17.6
     # via torsearch (pyproject.toml)
-sse-starlette==3.7.0
+sse-starlette==3.7.1
     # via mcp
 starlette==1.10.0
     # via
@@ -179,7 +179,7 @@ typing-inspection==0.4.5
     #   pydantic
 urllib3==2.8.0
     # via requests
-uvicorn==0.54.0
+uvicorn==0.55.0
     # via
     #   torsearch (pyproject.toml)
     #   mcp
