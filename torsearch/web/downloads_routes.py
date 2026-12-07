@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from torsearch.context import AppContext
 from torsearch.redact import redact
 from torsearch.transmission.client import TorrentInfo
+from torsearch.web.authz import effective_role
 from torsearch.web.templating import templates
 
 downloads_router = APIRouter()
@@ -126,12 +127,21 @@ async def resume(request: Request, torrent_id: int, filter: str = "all"):
     return await _render_list(request, filter_status=filter)
 
 
-@downloads_router.post("/downloads/{torrent_id}/delete", response_class=HTMLResponse)
-@downloads_router.post("/activity/{torrent_id}/delete", response_class=HTMLResponse)
-async def delete(request: Request, torrent_id: int, delete_data: bool = False, filter: str = "all"):
+@downloads_router.post("/downloads/{info_hash}/delete", response_class=HTMLResponse)
+@downloads_router.post("/activity/{info_hash}/delete", response_class=HTMLResponse)
+async def delete(request: Request, info_hash: str, delete_data: bool = False, filter: str = "all"):
+    # Deleting files is the admin's call (like the cleanup page); members only drop the torrent.
+    if delete_data and effective_role(request) != "admin":
+        raise HTTPException(status_code=403, detail="Acces refuse")
+    # By infohash: Transmission renumbers torrents on restart, so the page's id may be another one.
+    transmission = request.app.state.ctx.transmission
     try:
-        await request.app.state.ctx.transmission.remove(torrent_id, delete_data=delete_data)
+        torrent = next((t for t in await transmission.list_torrents()
+                        if t.info_hash and t.info_hash.lower() == info_hash.lower()), None)
+        if torrent is None:
+            return await _render_list(request, error="Torrent introuvable : il a deja ete retire.",
+                                      filter_status=filter)
+        await transmission.remove(torrent.id, delete_data=delete_data)
     except Exception as exc:
         return await _render_list(request, error=f"Action impossible : {redact(str(exc))}", filter_status=filter)
     return await _render_list(request, filter_status=filter)
-
