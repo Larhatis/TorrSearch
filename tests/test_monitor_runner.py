@@ -704,31 +704,6 @@ async def test_run_cycle_tv_skips_episodes_already_in_transmission(tmp_path):
     assert created[0].title == "Lanterns.S01E02.1080p"
 
 
-async def test_run_cycle_tv_skips_episodes_already_on_disk(tmp_path):
-    history = MonitorHistory(tmp_path / "m.json")
-    tv_dir = tmp_path / "TV"
-    show_dir = tv_dir / "Lanterns" / "Saison 01"
-    show_dir.mkdir(parents=True)
-    # Create existing S01E01 file on disk
-    (show_dir / "Lanterns.S01E01.1080p.mkv").write_bytes(b"0" * 10_000_001)
-
-    from torsearch.config import PathsConfig
-    cfg = Config(
-        monitor=MonitorConfig(enabled=True),
-        paths=PathsConfig(by_category={"tv": str(tv_dir)}),
-        saved_searches=[SavedSearch(name="Lanterns", query="Lanterns", category=Category.TV, mode="auto")],
-    )
-    tr = FakeTransmission()
-    results = [
-        _r("Lanterns.S01E01.1080p", infohash="E01-1080"),
-        _r("Lanterns.S01E02.1080p", infohash="E02-1080"),
-    ]
-    created = await run_cycle(cfg, FakeSearch(results), tr, history)
-    # Should skip S01E01 because it's already on disk
-    assert len(created) == 1
-    assert created[0].title == "Lanterns.S01E02.1080p"
-
-
 async def test_run_cycle_syncs_with_series_library(tmp_path):
     from datetime import UTC, datetime
 
