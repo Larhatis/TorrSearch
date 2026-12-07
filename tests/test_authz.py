@@ -87,6 +87,9 @@ def test_guest_blocked_from_admin_and_member_routes(tmp_path):
     assert client.get("/surveillance").status_code == 403
     assert client.get("/library").status_code == 403
     assert client.post("/library/add", data={"tmdb_id": "1", "title": "X"}).status_code == 403
+    # Watching a work starts automatic downloads: guests go through requests, never this.
+    assert client.post("/discover/library/add",
+                       data={"media_type": "movie", "tmdb_id": "1", "title": "X"}).status_code in (403, 404, 405)
 
 
 def test_guest_allowed_on_open_routes(tmp_path):
