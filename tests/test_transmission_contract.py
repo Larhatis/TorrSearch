@@ -25,11 +25,18 @@ RPC_FIELDS = {
 
 
 class Rpc:
+    """Answers like Transmission: only the fields asked for (all of them when none are named)."""
+
     def __init__(self, torrents):
         self.torrents = torrents
+        self.asked: list[str] | None = None
 
-    def get_torrents(self):
-        return self.torrents
+    def get_torrents(self, arguments=None):
+        self.asked = list(arguments) if arguments else None
+        if not arguments:
+            return self.torrents
+        wanted = set(arguments) | {"id", "hashString"}  # transmission-rpc always adds these two
+        return [Torrent(fields={k: v for k, v in t.fields.items() if k in wanted}) for t in self.torrents]
 
     def add_torrent(self, url, download_dir=None, timeout=None):
         return Torrent(fields={"id": 77, "name": "added", "hashString": "ff"})
@@ -38,6 +45,20 @@ class Rpc:
 def _client(torrents):
     rpc = Rpc(torrents)
     return TransmissionClient(TransmissionConfig(), client_factory=lambda **k: rpc)
+
+
+async def test_listing_asks_only_for_the_fields_it_reads():
+    # Without a field list Transmission sends everything (files, peers, pieces) for every torrent.
+    stats = [{"seederCount": 9, "leecherCount": 1}]
+    rpc = Rpc([Torrent(fields={**RPC_FIELDS, "trackerStats": stats, "pieces": "x" * 1000, "files": []})])
+    [info] = await TransmissionClient(TransmissionConfig(), client_factory=lambda **k: rpc).list_torrents()
+    assert rpc.asked is not None and "pieces" not in rpc.asked and "files" not in rpc.asked
+    # ...and every field the app reads is still among them.
+    assert info.date_added == datetime.fromtimestamp(ADDED, tz=UTC)
+    assert (info.percent, info.status, info.eta, info.tracker_seeders) == (25.0, "downloading", 3600, 9)
+    assert (info.down_rate, info.up_rate, info.size) == (1500, 300, 18_700_000_000)
+    assert (info.peers_connected, info.peers_sending) == (7, 3)
+    assert info.download_dir == "/downloads/disk2/MobLand/Saison 01"
 
 
 async def test_every_field_is_read_from_a_real_torrent_without_deprecation():

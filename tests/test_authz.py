@@ -6,7 +6,7 @@ from torsearch.library.movies import MovieLibrary
 from torsearch.library.series import SeriesLibrary
 from torsearch.monitor.history import MonitorHistory
 from torsearch.search.service import SearchService
-from torsearch.transmission.client import AddedTorrent
+from torsearch.transmission.client import AddedTorrent, TorrentInfo
 from torsearch.users.store import Role, UserStore
 from torsearch.web.auth import AuthSettings
 from torsearch.web.routes import create_app
@@ -21,8 +21,18 @@ class FakeIndexer:
 
 
 class FakeTransmission:
+    def __init__(self):
+        self.removed = []
+
     async def add(self, url, download_dir=None):
         return AddedTorrent(id=1)
+
+    async def list_torrents(self):
+        return [TorrentInfo(id=5, name="X", percent=100.0, status="seeding", down_rate=0, up_rate=0,
+                            size=1, info_hash="abc")]
+
+    async def remove(self, tid, delete_data=False):
+        self.removed.append((tid, delete_data))
 
 
 class FakeTmdb:
@@ -87,6 +97,9 @@ def test_guest_blocked_from_admin_and_member_routes(tmp_path):
     assert client.get("/surveillance").status_code == 403
     assert client.get("/library").status_code == 403
     assert client.post("/library/add", data={"tmdb_id": "1", "title": "X"}).status_code == 403
+    # Watching a work starts automatic downloads: guests go through requests, never this.
+    assert client.post("/discover/library/add",
+                       data={"media_type": "movie", "tmdb_id": "1", "title": "X"}).status_code in (403, 404, 405)
 
 
 def test_guest_allowed_on_open_routes(tmp_path):
@@ -136,3 +149,18 @@ def test_status_panel_is_admin_only(tmp_path):
         _login(client, user)
         assert client.get("/settings/status").status_code == 403
         client.post("/logout", follow_redirects=False)
+
+
+def test_only_admin_deletes_torrent_files(tmp_path):
+    client = _client(tmp_path)
+    removed = client.app.state.ctx.transmission.removed
+    _login(client, "mem")
+    assert client.post("/downloads/abc/delete?delete_data=true").status_code == 403
+    assert "+ Donnees" not in client.get("/downloads/list").text
+    client.post("/downloads/abc/delete")  # the torrent alone: files stay on disk
+    assert removed == [(5, False)]
+    client.post("/logout")
+    _login(client, "admin")
+    assert "+ Donnees" in client.get("/downloads/list").text
+    client.post("/downloads/abc/delete?delete_data=true")
+    assert removed == [(5, False), (5, True)]

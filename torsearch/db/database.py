@@ -104,13 +104,20 @@ class Collection:
                 [(self._name, id, json.dumps(data)) for id, data in items],
             )
 
-    def trim(self, keep_last: int) -> None:
-        """Drop all but the most recent ``keep_last`` rows (by insertion order)."""
+    def trim(self, keep_last: int, keep_if: tuple[str, str] | None = None) -> None:
+        """Drop all but the most recent ``keep_last`` rows (by insertion order).
+
+        ``keep_if=(field, value)`` spares the rows whose JSON ``field`` equals ``value``: they are
+        neither dropped nor counted.
+        """
+        spare, args = "", tuple[str, ...]()
+        if keep_if is not None:
+            spare, args = "AND json_extract(data, ?) IS NOT ?", (f"$.{keep_if[0]}", keep_if[1])
         with self._db._connect() as con:
             con.execute(
-                "DELETE FROM documents WHERE collection=? AND rowid NOT IN "
-                "(SELECT rowid FROM documents WHERE collection=? ORDER BY rowid DESC LIMIT ?)",
-                (self._name, self._name, keep_last),
+                f"DELETE FROM documents WHERE collection=? {spare} AND rowid NOT IN "
+                f"(SELECT rowid FROM documents WHERE collection=? {spare} ORDER BY rowid DESC LIMIT ?)",
+                (self._name, *args, self._name, *args, keep_last),
             )
 
     def count(self) -> int:

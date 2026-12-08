@@ -236,7 +236,6 @@ async def run_cycle(
         matching_series = None
         if is_tv_search:
             seen_eps = history.seen_episodes(saved.name) if hasattr(history, "seen_episodes") else set()
-            from torsearch.library.episodes import find_episodes_on_disk
             from torsearch.parser.release import parse_release
             from torsearch.search.matcher import normalize_title
 
@@ -253,12 +252,7 @@ async def run_cycle(
                         seen_eps |= set(s.grabbed)
                         break
 
-            # 2. Check disk for existing episode files
-            base_tv_dir = config.paths.for_category(Category.TV)
-            if base_tv_dir:
-                seen_eps |= find_episodes_on_disk(base_tv_dir, clean_sname)
-
-            # 3. Check Transmission for active or completed torrents of this show
+            # 2. Check Transmission for active or completed torrents of this show
             if transmission is not None and hasattr(transmission, "list_torrents"):
                 seen_eps |= await _transmission_series_episodes(transmission, clean_sname)
                 try:
@@ -606,23 +600,20 @@ def _history_episodes(series, records, now, window):
 
 
 async def _series_have(
-    series, jellyfin, owned_map, records, now, window,
-    base_tv_dir: str | None = None, transmission=None,
+    series, jellyfin, owned_map, records, now, window, transmission=None,
 ) -> set[str]:
     """Episodes considered already on hand.
 
     With Jellyfin as source of truth: present-on-disk + recently-grabbed (cooldown) +
-    legacy grabs (recorded before timestamps existed) + files on disk + transmission downloads.
-    Without Jellyfin we combine series.grabbed, historic, disk files, and transmission.
+    legacy grabs (recorded before timestamps existed) + transmission downloads.
+    Without Jellyfin we combine series.grabbed, historic and transmission.
+    (TorrSearch does not mount the disks: Jellyfin and Transmission are what sees the files.)
     """
-    from torsearch.library.episodes import find_episodes_on_disk
-
     recent, historic = _history_episodes(series, records, now, window)
-    disk_eps = find_episodes_on_disk(base_tv_dir, series.title) if base_tv_dir else set()
     tr_eps = await _transmission_series_episodes(transmission, series.title, series.original_title)
 
     if jellyfin is None or not getattr(jellyfin, "enabled", False):
-        return set(series.grabbed) | recent | historic | disk_eps | tr_eps
+        return set(series.grabbed) | recent | historic | tr_eps
 
     present: set[str] = set()
     item_id = owned_map.get(f"tv:{series.tmdb_id}")
@@ -632,7 +623,7 @@ async def _series_have(
         except Exception as exc:
             logger.warning("Jellyfin episodes for '%s' failed: %s", series.title, exc)
     legacy = set(series.grabbed) - historic
-    return present | recent | legacy | disk_eps | tr_eps
+    return present | recent | legacy | tr_eps
 
 
 async def _series_air_dates(series, tmdb) -> dict[str, str | None]:
@@ -672,8 +663,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
     taken = _taken_keys(records)
     for series in series_library.list():
         have = await _series_have(
-            series, jellyfin, owned_map, records, now, window,
-            base_tv_dir=base_tv_dir, transmission=transmission,
+            series, jellyfin, owned_map, records, now, window, transmission=transmission,
         )
         air_dates = await _series_air_dates(series, tmdb)
         aired = set(air_dates)

@@ -255,7 +255,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Indicateur en direct de dernière vérification avec badge pulsé et rafraîchissement automatique silencieux de l'historique sur l'onglet Surveillance.
 - Protection anti-doublon d'épisodes multi-couches :
   - Détection Transmission en direct (interrogation temps réel des torrents actifs ou terminés pour ne jamais renvoyer un épisode déjà en cours ou fini).
-  - Détection disque (scan du dossier de destination pour ne jamais re-télécharger un épisode déjà présent sur le NAS).
+  - (Le scan du dossier de destination a été retiré : TorrSearch ne monte pas les disques, c'est Jellyfin qui dit ce qui est présent.)
   - Verrouillage asynchrone strict (`asyncio.Lock` dans `MonitorRunner`) empêchant les exécutions concurrentes entre la boucle automatique et le clic « Vérifier maintenant ».
   - Synchronisation bidirectionnelle entre « Recherches surveillées » et la « Bibliothèque Séries ».
   - Reconnaissance des épisodes déjà vus dans l'historique même en cas de renommage de recherche (ex. `Lanterns 2026` vs `Lanterns`).

@@ -41,13 +41,23 @@ def test_persistence_round_trip_and_atomic(tmp_path):
     assert not path.with_name(path.name + ".tmp").exists()
 
 
-def test_history_capped_to_max_records(tmp_path):
+def test_history_caps_found_records(tmp_path):
     h = MonitorHistory(tmp_path / "monitor.json", max_records=5)
     for i in range(8):
-        h.add(_rec(title=f"t{i}", infohash=f"H{i}", url=f"u{i}"))
+        h.add(_rec(title=f"t{i}", infohash=f"H{i}", url=f"u{i}", kind="found"))
     titles = [r.title for r in h.records()]
-    assert len(titles) == 5  # only the last 5 kept
     assert titles == ["t7", "t6", "t5", "t4", "t3"]  # most recent first, oldest dropped
+
+
+def test_history_never_forgets_a_grab(tmp_path):
+    # The history is the only "already sent" memory of a free search: a dropped grab would be
+    # sent again (or announced again) as soon as the tracker lists it.
+    h = MonitorHistory(tmp_path / "monitor.json", max_records=5)
+    h.add(_rec(search="a", title="old", infohash="OLD", url="u-old"))
+    for i in range(8):
+        h.add(_rec(search="b", title=f"t{i}", infohash=f"H{i}", url=f"u{i}", kind="found"))
+    assert h.seen_keys("a") == {"OLD"}
+    assert len(h.records()) == 6  # the grab + the last 5 found
 
 
 def test_seen_episodes_matches_search_name_and_clean_title(tmp_path):

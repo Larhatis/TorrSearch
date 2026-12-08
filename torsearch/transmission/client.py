@@ -121,6 +121,15 @@ class TorrentInfo(BaseModel):
         return self.status
 
 
+# The RPC fields ``_to_info`` reads. Without a list Transmission sends every field (files, peers,
+# pieces...) of every torrent, and the monitor lists torrents many times per cycle.
+_LIST_FIELDS = (
+    "id", "hashString", "name", "percentDone", "status", "rateDownload", "rateUpload", "totalSize",
+    "eta", "peersConnected", "peersSendingToUs", "errorString", "error", "addedDate", "downloadDir",
+    "trackerStats",
+)
+
+
 def _field(t, name: str, default=None):
     """A torrent attribute, or ``default`` when Transmission did not send it.
 
@@ -232,7 +241,7 @@ class TransmissionClient:
         return AddedTorrent(id=torrent.id, info_hash=info_hash.lower())
 
     async def list_torrents(self) -> list[TorrentInfo]:
-        torrents = await self._run(lambda c: c.get_torrents())
+        torrents = await self._run(lambda c: c.get_torrents(arguments=_LIST_FIELDS))
         return [_to_info(t) for t in torrents]
 
     async def free_space(self, path: str | None) -> int | None:
