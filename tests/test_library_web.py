@@ -104,3 +104,12 @@ def test_update_library_profile(tmp_path):
     assert resp.status_code == 200
     assert ctx.config.library.qualities == ["1080p"]
     assert ctx.config.library.min_seeders == 5
+
+
+def test_library_add_badge_escapes_title_and_target(tmp_path):
+    client, _ = _client(tmp_path)
+    resp = client.post("/library/add", data={"tmdb_id": "1", "title": "<b>Dune</b>"},
+                       headers={"HX-Target": 'x" data-evil="1'})
+    assert "<b>Dune</b>" not in resp.text and "&lt;b&gt;Dune&lt;/b&gt;" in resp.text
+    assert 'data-evil="1"' not in resp.text
+    assert "En surveillance" in resp.text

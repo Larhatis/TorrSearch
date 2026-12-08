@@ -236,3 +236,12 @@ def test_series_remove_from_detail_view(tmp_path):
     assert series.get(1399) is None
     assert "Suivre la serie" in resp.text
 
+
+
+def test_series_add_badge_keeps_card_id_and_escapes_message(tmp_path):
+    client, _ = _client(tmp_path)
+    resp = client.post("/series/add", data={"tmdb_id": "1399", "title": "<i>GoT</i>"},
+                       headers={"HX-Target": "media-action-tv-1399"})
+    assert 'id="media-action-tv-1399"' in resp.text
+    assert "En surveillance" in resp.text and "Serie suivie." in resp.text
+    assert "<i>GoT</i>" not in resp.text
