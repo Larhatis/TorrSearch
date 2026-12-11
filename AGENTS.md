@@ -21,10 +21,16 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.12.4)
+## 2. État actuel (v0.13.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.13.0 — recherche manuelle plus propre : `relevance.is_on_topic` masque par défaut les
+  releases dont le nom ne contient pas tous les mots de la recherche (accents, articles,
+  `SxxEyy` et résolution ignorés, synonymes de chiffres, « Spider-Man » = « Spiderman ») ou
+  datées à plus d'un an de l'année demandée ; bandeau « N résultats hors sujet masqués —
+  Afficher » (`show_all=1`). Filtres → cases « Trackers » (`tracker=…`, aucune case = tous) :
+  seuls les trackers cochés sont interrogés (`search(..., only=...)`).
 - v0.12.4 — dossier d'une série **non suivie** (envoi manuel, recherche libre auto) :
   `series_folder.find_release_folder` cherche la série par nom dans Jellyfin
   (`JellyfinClient.series_list` : nom, titre original, année, dossier, épisodes ; `_series_matches`),
@@ -285,7 +291,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **938 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **958 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
