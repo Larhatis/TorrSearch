@@ -59,6 +59,22 @@
   {% endif %}
 </div>
 {% endif %}
+{% if off_topic %}
+<div class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/40 px-3 py-2 text-xs text-slate-400">
+  <i class="ti ti-eye-off"></i>
+  {% if showing_all %}
+  <span>{{ off_topic }} resultat{{ 's' if off_topic > 1 else '' }} hors sujet affiche{{ 's' if off_topic > 1 else '' }}.</span>
+  <button type="button" hx-get="/search" hx-include="#search-form" hx-target="#results"
+          hx-vals='{{ {"sort": sort, "dir": dir} | tojson }}'
+          class="text-emerald-400 hover:text-emerald-300 underline">Masquer les resultats hors sujet</button>
+  {% else %}
+  <span>{{ off_topic }} resultat{{ 's' if off_topic > 1 else '' }} hors sujet masque{{ 's' if off_topic > 1 else '' }} (titre different de la recherche).</span>
+  <button type="button" hx-get="/search" hx-include="#search-form" hx-target="#results"
+          hx-vals='{{ {"sort": sort, "dir": dir, "show_all": "1"} | tojson }}'
+          class="text-emerald-400 hover:text-emerald-300 underline">Afficher</button>
+  {% endif %}
+</div>
+{% endif %}
 {% if not results %}
   <div class="py-2">
     <p class="text-slate-400 text-sm mb-4">Aucun torrent disponible{% if query %} pour "<span class="text-slate-200 font-medium">{{ query }}</span>"{% endif %}.</p>
@@ -140,14 +156,14 @@
 <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
   <span class="text-slate-400"><span class="text-slate-100">{{ results | length }} resultat{{ 's' if results | length > 1 else '' }}</span>{% if sources %} &middot; {{ sources | join(', ') }}{% endif %}</span>
   <span class="flex items-center gap-2">
-    <select name="sort" hx-get="/search" hx-include="#search-form" hx-target="#results"
+    <select name="sort" hx-get="/search" hx-include="#search-form" hx-target="#results"{% if showing_all %} hx-vals='{"show_all": "1"}'{% endif %}
             class="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-300">
       {% for val, lbl in [('relevance', 'Pertinence'), ('seeders', 'Seeders'), ('size', 'Taille'), ('date', 'Date'), ('title', 'Nom')] %}
       <option value="{{ val }}" {% if sort == val %}selected{% endif %}>{{ lbl }}</option>
       {% endfor %}
     </select>
     <button hx-get="/search" hx-include="#search-form" hx-target="#results"
-            hx-vals='{{ {"sort": sort, "dir": ("asc" if dir == "desc" else "desc")} | tojson }}'
+            hx-vals='{{ {"sort": sort, "dir": ("asc" if dir == "desc" else "desc"), "show_all": ("1" if showing_all else "")} | tojson }}'
             class="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-300 hover:text-emerald-400"
             aria-label="Inverser le sens du tri"><i class="ti ti-arrow-{{ 'down' if dir == 'desc' else 'up' }}"></i></button>
   </span>
