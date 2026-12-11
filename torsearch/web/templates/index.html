@@ -40,6 +40,16 @@
           {% endfor %}
         </div>
       </fieldset>
+      {% if trackers | length > 1 %}
+      <fieldset class="col-span-2 sm:col-span-1 text-xs text-slate-400">
+        <legend>Trackers</legend>
+        <div class="mt-1 flex flex-wrap gap-2">
+          {% for t in trackers %}
+          <label class="flex items-center gap-1"><input type="checkbox" name="tracker" value="{{ t }}" checked> {{ t }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% endif %}
       <label class="col-span-2 sm:col-span-1 text-xs text-slate-400">Exclure ces mots<br>
         <input type="text" name="exclude" placeholder="cam, ts, multi" class="mt-1 w-full sm:w-48 rounded border border-slate-700 bg-slate-800 px-2 py-1"></label>
     </div>

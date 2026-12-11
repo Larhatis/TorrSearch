@@ -11,8 +11,9 @@ from starlette.middleware.sessions import SessionMiddleware
 from torsearch import __version__
 from torsearch.context import AppContext
 from torsearch.library.sending import send_release
-from torsearch.models import Category
+from torsearch.models import Category, SearchResult
 from torsearch.search.filters import VALID_DIRECTIONS, VALID_SORTS, ResultFilters, apply
+from torsearch.search.relevance import is_on_topic
 from torsearch.search.result_cache import ResultCache
 from torsearch.web.auth import (
     AuthMiddleware,
@@ -57,6 +58,7 @@ async def index(request: Request, q: str = "", cat: str = "all"):
         {
             "categories": list(Category),
             "has_trackers": bool(ctx.config.indexers),
+            "trackers": [ix.name for ix in ctx.config.indexers if ix.enabled],
             "q": q,
             "cat": cat,
         },
@@ -90,13 +92,23 @@ async def search(
     exclude: str = "",
     sort: str = "relevance",
     dir: str = "desc",
+    tracker: list[str] = Query(default=[]),
+    show_all: str = "",
 ):
     ctx: AppContext = request.app.state.ctx
     try:
         category = Category(cat)
     except ValueError:
         category = Category.ALL
-    raw = await ctx.search_service.search(q, category) if q.strip() else []
+    enabled = [ix.name for ix in ctx.config.indexers if ix.enabled]
+    # No box ticked means no choice made: query every tracker.
+    chosen = [name for name in enabled if name in tracker] or enabled
+    raw: list[SearchResult] = []
+    if q.strip():
+        if len(chosen) < len(enabled):
+            raw = await ctx.search_service.search(q, category, only=frozenset(chosen))
+        else:
+            raw = await ctx.search_service.search(q, category)
 
     effective_sort = sort if sort in VALID_SORTS else "relevance"
     effective_dir = dir if dir in VALID_DIRECTIONS else "desc"
@@ -111,7 +123,11 @@ async def search(
         query=q,
     )
     results = apply(raw, filters)
-    sources = [ix.name for ix in ctx.config.indexers if ix.enabled]
+    off_topic = sum(1 for r in results if not is_on_topic(r.title, q))
+    showing_all = show_all == "1"
+    if not showing_all:
+        results = [r for r in results if is_on_topic(r.title, q)]
+    sources = chosen
     jellyfin_matches = []
     if getattr(ctx, "jellyfin", None) and ctx.jellyfin.enabled and q.strip():
         if hasattr(ctx.jellyfin, "find_matches"):
@@ -151,6 +167,8 @@ async def search(
             "dir": effective_dir,
             "active_filters": _active_filters(filters),
             "sources": sources,
+            "off_topic": off_topic,
+            "showing_all": showing_all,
             "jellyfin_matches": jellyfin_matches,
             "jellyfin_match": jellyfin_matches[0] if jellyfin_matches else None,
             "jellyfin_url": ctx.jellyfin.base_url if getattr(ctx, "jellyfin", None) else "",
