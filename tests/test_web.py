@@ -466,3 +466,23 @@ def test_search_only_queries_chosen_trackers():
 def test_search_without_tracker_choice_queries_all():
     resp = _make_two_trackers().get("/search", params={"q": "dune"})
     assert "Dune.2021.A" in resp.text and "Dune.2021.B" in resp.text
+
+
+def _typed(title, category):
+    return SearchResult(title=title, size=1, seeders=5, leechers=0, source="t1",
+                        category=category, download_url="magnet:?xt=urn:btih:" + title)
+
+
+def test_search_all_hides_non_video_results():
+    client, _ = _make([_typed("Dune.2021.1080p", Category.MOVIES),
+                       _typed("Hans.Zimmer.Dune.OST.2021.FLAC", Category.OTHER)])
+    resp = client.get("/search", params={"q": "dune", "cat": "all"})
+    assert "Dune.2021.1080p" in resp.text
+    assert "Hans.Zimmer.Dune.OST.2021.FLAC" not in resp.text
+    assert "1 resultat hors sujet masque" in resp.text
+
+
+def test_search_show_all_reveals_non_video_results():
+    client, _ = _make([_typed("Hans.Zimmer.Dune.OST.2021.FLAC", Category.OTHER)])
+    resp = client.get("/search", params={"q": "dune", "cat": "all", "show_all": "1"})
+    assert "Hans.Zimmer.Dune.OST.2021.FLAC" in resp.text
