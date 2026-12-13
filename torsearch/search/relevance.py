@@ -166,3 +166,35 @@ def compute_relevance(result: SearchResult | Any, query: str, seeders: int | Non
         score += min(math.log10(seeders_val + 1) * 20.0, 50.0)
 
     return score
+
+
+# Words a release name often drops ("Comte de Monte Cristo" for "Le Comte de Monte-Cristo").
+_OPTIONAL_WORDS = {"le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "the", "a", "an", "of"}
+_QUALITY_WORDS = {"2160p", "1080p", "720p", "480p", "4k", "uhd"}
+
+
+def is_on_topic(raw_title: str, query: str) -> bool:
+    """Whether a release plausibly is the work searched for.
+
+    Every meaningful word of the query must appear in the release name (accents, articles,
+    episode and resolution tokens ignored, numeral synonyms accepted), or the query must
+    appear glued together ("Spider-Man" in "Spiderman"). A year in the query rejects a
+    release dated more than one year away.
+    """
+    if not query.strip():
+        return True
+    year_match = _YEAR_RE.search(query)
+    if year_match:
+        release_year = parse_release(raw_title).year
+        if release_year is not None and abs(release_year - int(year_match.group(1))) > 1:
+            return False
+    title_str = _SEASON_EP_STRIP_RE.sub("", _YEAR_RE.sub("", query))
+    words = [w for w in normalize_title(title_str).split()
+             if w not in _OPTIONAL_WORDS and w not in _QUALITY_WORDS]
+    if not words:
+        return True
+    raw_norm = normalize_title(raw_title)
+    raw_words = set(raw_norm.split())
+    if all(_word_matches(w, raw_words) for w in words):
+        return True
+    return "".join(words) in raw_norm.replace(" ", "")

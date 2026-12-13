@@ -105,7 +105,7 @@ def _result(title, size=1000, seeders=10, leechers=1):
 
 def test_search_applies_min_seeders_filter():
     client, _ = _make([_result("LowSeed", seeders=2), _result("HighSeed", seeders=80)])
-    resp = client.get("/search", params={"q": "x", "min_seeders": "10"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1", "min_seeders": "10"})
     assert resp.status_code == 200
     assert "HighSeed" in resp.text
     assert "LowSeed" not in resp.text
@@ -113,34 +113,34 @@ def test_search_applies_min_seeders_filter():
 
 def test_search_quality_filter():
     client, _ = _make([_result("Film 1080p BluRay"), _result("Film 720p WEB")])
-    resp = client.get("/search", params={"q": "x", "quality": "1080p"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1", "quality": "1080p"})
     assert "1080p BluRay" in resp.text
     assert "720p WEB" not in resp.text
 
 
 def test_search_exclude_word():
     client, _ = _make([_result("Film CAM"), _result("Film Clean 1080p")])
-    resp = client.get("/search", params={"q": "x", "exclude": "cam"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1", "exclude": "cam"})
     assert "Film Clean 1080p" in resp.text
     assert "Film CAM" not in resp.text
 
 
 def test_search_sort_size_ascending():
     client, _ = _make([_result("BigOne", size=3_000_000_000), _result("SmallOne", size=1_000_000_000)])
-    resp = client.get("/search", params={"q": "x", "sort": "size", "dir": "asc"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1", "sort": "size", "dir": "asc"})
     assert resp.text.index("SmallOne") < resp.text.index("BigOne")
 
 
 def test_search_invalid_filter_params_do_not_500():
     client, _ = _make([_result("KeepMe", seeders=5)])
-    resp = client.get("/search", params={"q": "x", "min_seeders": "abc", "min_size_gb": "xyz"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1", "min_seeders": "abc", "min_size_gb": "xyz"})
     assert resp.status_code == 200
     assert "KeepMe" in resp.text
 
 
 def test_search_renders_sort_control():
     client, _ = _make([_result("Anything")])
-    resp = client.get("/search", params={"q": "x"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1"})
     assert "hx-vals" in resp.text
     assert "Pertinence" in resp.text
     assert "Seeders" in resp.text
@@ -205,26 +205,26 @@ def test_index_loads_clear_filter_helper():
 
 def test_search_renders_quality_badge():
     client, _ = _make([_result("Film.2024.1080p.WEB")])
-    resp = client.get("/search", params={"q": "x"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1"})
     assert 'data-quality="1080p"' in resp.text
 
 
 def test_search_renders_seeder_health():
     client, _ = _make([_result("Healthy", seeders=150), _result("Weak", seeders=5)])
-    resp = client.get("/search", params={"q": "x"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1"})
     assert 'data-health="good"' in resp.text
     assert 'data-health="low"' in resp.text
 
 
 def test_search_shows_result_count():
     client, _ = _make([_result("One"), _result("Two")])
-    resp = client.get("/search", params={"q": "x"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1"})
     assert "2 resultat" in resp.text.lower()
 
 
 def test_search_renders_active_filter_chip():
     client, _ = _make([_result("KeepMe", seeders=80)])
-    resp = client.get("/search", params={"q": "x", "min_seeders": "10"})
+    resp = client.get("/search", params={"q": "x", "show_all": "1", "min_seeders": "10"})
     assert 'data-filter="min_seeders"' in resp.text
     assert "onclick" not in resp.text
 
@@ -415,3 +415,54 @@ def test_search_no_results_suggests_tv_series_tmdb():
 
 
 
+
+
+def test_search_hides_off_topic_results():
+    client, _ = _make([_result("Dune.2021.1080p"), _result("Gladiator.2000.1080p")])
+    resp = client.get("/search", params={"q": "dune"})
+    assert "Dune.2021.1080p" in resp.text
+    assert "Gladiator.2000.1080p" not in resp.text
+    assert "1 resultat hors sujet masque" in resp.text
+    assert '"show_all": "1"' in resp.text
+
+
+def test_search_show_all_reveals_off_topic_results():
+    client, _ = _make([_result("Dune.2021.1080p"), _result("Gladiator.2000.1080p")])
+    resp = client.get("/search", params={"q": "dune", "show_all": "1"})
+    assert "Gladiator.2000.1080p" in resp.text
+    assert "Masquer les resultats hors sujet" in resp.text
+
+
+def test_search_all_off_topic_still_offers_to_show_them():
+    client, _ = _make([_result("Gladiator.2000.1080p")])
+    resp = client.get("/search", params={"q": "dune"})
+    assert "Gladiator.2000.1080p" not in resp.text
+    assert "1 resultat hors sujet masque" in resp.text
+
+
+def _make_two_trackers():
+    a = SearchResult(title="Dune.2021.A", size=1, seeders=5, leechers=0, source="t1",
+                     category=Category.MOVIES, download_url="magnet:?xt=urn:btih:AAA")
+    b = SearchResult(title="Dune.2021.B", size=1, seeders=5, leechers=0, source="t2",
+                     category=Category.MOVIES, download_url="magnet:?xt=urn:btih:BBB")
+    service = SearchService([FakeIndexer("t1", [a]), FakeIndexer("t2", [b])])
+    config = Config(indexers=[IndexerConfig(name="t1", url="https://t1/api", api_key="k"),
+                              IndexerConfig(name="t2", url="https://t2/api", api_key="k")])
+    return TestClient(create_app(FakeContext(service, FakeTransmission(), config)))
+
+
+def test_index_lists_trackers_checked():
+    resp = _make_two_trackers().get("/")
+    assert 'name="tracker" value="t1" checked' in resp.text
+    assert 'name="tracker" value="t2" checked' in resp.text
+
+
+def test_search_only_queries_chosen_trackers():
+    resp = _make_two_trackers().get("/search", params={"q": "dune", "tracker": ["t2"]})
+    assert "Dune.2021.B" in resp.text
+    assert "Dune.2021.A" not in resp.text
+
+
+def test_search_without_tracker_choice_queries_all():
+    resp = _make_two_trackers().get("/search", params={"q": "dune"})
+    assert "Dune.2021.A" in resp.text and "Dune.2021.B" in resp.text
