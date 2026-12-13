@@ -21,10 +21,13 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.13.0)
+## 2. État actuel (v0.13.1)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.13.1 — constaté en production sur 4 recherches réelles : le repli « mots collés » ne vaut
+  plus que pour une requête de plusieurs mots (« dune » trouvait « D'une ») ; en catégorie
+  « Tout », les résultats `Category.OTHER` (musique, livres, jeux, X) comptent comme hors sujet.
 - v0.13.0 — recherche manuelle plus propre : `relevance.is_on_topic` masque par défaut les
   releases dont le nom ne contient pas tous les mots de la recherche (accents, articles,
   `SxxEyy` et résolution ignorés, synonymes de chiffres, « Spider-Man » = « Spiderman ») ou
@@ -291,7 +294,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **958 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **962 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
