@@ -68,7 +68,7 @@
           hx-vals='{{ {"sort": sort, "dir": dir} | tojson }}'
           class="text-emerald-400 hover:text-emerald-300 underline">Masquer les resultats hors sujet</button>
   {% else %}
-  <span>{{ off_topic }} resultat{{ 's' if off_topic > 1 else '' }} hors sujet masque{{ 's' if off_topic > 1 else '' }} (titre different de la recherche).</span>
+  <span>{{ off_topic }} resultat{{ 's' if off_topic > 1 else '' }} hors sujet masque{{ 's' if off_topic > 1 else '' }} (autre titre, ou musique, livre, jeu...).</span>
   <button type="button" hx-get="/search" hx-include="#search-form" hx-target="#results"
           hx-vals='{{ {"sort": sort, "dir": dir, "show_all": "1"} | tojson }}'
           class="text-emerald-400 hover:text-emerald-300 underline">Afficher</button>

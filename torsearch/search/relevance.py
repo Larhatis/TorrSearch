@@ -177,7 +177,7 @@ def is_on_topic(raw_title: str, query: str) -> bool:
     """Whether a release plausibly is the work searched for.
 
     Every meaningful word of the query must appear in the release name (accents, articles,
-    episode and resolution tokens ignored, numeral synonyms accepted), or the query must
+    episode and resolution tokens ignored, numeral synonyms accepted), or a multi-word query must
     appear glued together ("Spider-Man" in "Spiderman"). A year in the query rejects a
     release dated more than one year away.
     """
@@ -197,4 +197,5 @@ def is_on_topic(raw_title: str, query: str) -> bool:
     raw_words = set(raw_norm.split())
     if all(_word_matches(w, raw_words) for w in words):
         return True
-    return "".join(words) in raw_norm.replace(" ", "")
+    # Glued spelling only for multi-word queries: "dune" alone would match "d'une".
+    return len(words) > 1 and "".join(words) in raw_norm.replace(" ", "")

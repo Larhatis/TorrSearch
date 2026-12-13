@@ -123,10 +123,16 @@ async def search(
         query=q,
     )
     results = apply(raw, filters)
-    off_topic = sum(1 for r in results if not is_on_topic(r.title, q))
+    def relevant(r: SearchResult) -> bool:
+        # "All" means every kind of video: music, books, games and adult content are noise.
+        if category == Category.ALL and r.category == Category.OTHER:
+            return False
+        return is_on_topic(r.title, q)
+
+    off_topic = sum(1 for r in results if not relevant(r))
     showing_all = show_all == "1"
     if not showing_all:
-        results = [r for r in results if is_on_topic(r.title, q)]
+        results = [r for r in results if relevant(r)]
     sources = chosen
     jellyfin_matches = []
     if getattr(ctx, "jellyfin", None) and ctx.jellyfin.enabled and q.strip():

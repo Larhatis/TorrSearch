@@ -23,6 +23,8 @@ def test_on_topic(title, query):
     ("Gladiator.2000.1080p", "dune"),
     ("Dune.1984.1080p", "dune 2021"),                    # another work of the same name
     ("Monte.Carlo.2011.1080p", "comte de monte cristo"),
+    ("La.Proie.D.Une.Ombre.2021.MULTI.1080p", "dune 2021"),  # "d'une" glued is not "dune"
+    ("La.Vengeance.D.Une.Mere.2021.1080p", "Dune"),
 ])
 def test_off_topic(title, query):
     assert not is_on_topic(title, query)
