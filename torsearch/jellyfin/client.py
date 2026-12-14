@@ -59,6 +59,14 @@ class JellyfinClient:
         return {"Authorization": f'MediaBrowser Token="{self._api_key}"'}
 
     async def get_items(self) -> list[JellyfinItem]:
+        try:
+            return await self._fetch_items()
+        except Exception as exc:  # resilience: never raise to the web layer
+            logger.warning("Jellyfin get_items() failed: %s", exc)
+            return []
+
+    async def _fetch_items(self) -> list[JellyfinItem]:
+        """Movies and series of every library; raises when Jellyfin cannot answer."""
         if not self.enabled:
             return []
         now = time.monotonic()
@@ -98,9 +106,6 @@ class JellyfinClient:
                 )
             self._items_cache = (now, items)
             return items
-        except Exception as exc:  # resilience: never raise to the web layer
-            logger.warning("Jellyfin get_items() failed: %s", exc)
-            return []
         finally:
             if owns_client:
                 await client.aclose()
@@ -230,6 +235,19 @@ class JellyfinClient:
         items = await self.get_items()
         return {f"{item.media_type}:{item.tmdb_id}": item.id for item in items if item.tmdb_id}
 
+    async def owned_or_none(self) -> dict[str, str] | None:
+        """Like :meth:`owned`, but ``None`` when Jellyfin cannot answer (unknown, not empty).
+
+        Automatic downloads must tell the two apart: an empty map would read every show
+        as missing and send a second copy of it.
+        """
+        try:
+            items = await self._fetch_items()
+        except Exception as exc:
+            logger.warning("Jellyfin owned() failed: %s", exc)
+            return None
+        return {f"{item.media_type}:{item.tmdb_id}": item.id for item in items if item.tmdb_id}
+
     async def find_matches(self, query: str, limit: int = 6) -> list[JellyfinItem]:
         if not self.enabled or not query.strip():
             return []
@@ -344,6 +362,11 @@ class JellyfinClient:
 
     async def episodes(self, item_id: str) -> set[str]:
         """Episode keys (e.g. ``S01E02``) physically present for a series item."""
+        found = await self.episodes_or_none(item_id)
+        return found if found is not None else set()
+
+    async def episodes_or_none(self, item_id: str) -> set[str] | None:
+        """Like :meth:`episodes`, but ``None`` when Jellyfin cannot answer."""
         if not self.enabled or not item_id:
             return set()
         owns_client = self._client is None
@@ -361,7 +384,7 @@ class JellyfinClient:
             return keys
         except Exception as exc:  # resilience: never raise
             logger.warning("Jellyfin episodes() failed: %s", exc)
-            return set()
+            return None
         finally:
             if owns_client:
                 await client.aclose()
