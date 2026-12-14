@@ -377,10 +377,12 @@ class FakeTransmissionList:
 
 
 class FakeJellyfin:
-    def __init__(self, enabled=True, owned=None, episodes=None):
+    def __init__(self, enabled=True, owned=None, episodes=None, down=False, episodes_down=False):
         self.enabled = enabled
         self._owned = owned or {}
         self._episodes = episodes or {}
+        self._down = down
+        self._episodes_down = episodes_down
         self.refresh_calls = 0
         self.owned_calls = 0
 
@@ -390,9 +392,13 @@ class FakeJellyfin:
 
     async def owned(self):
         self.owned_calls += 1
+        if self._down:
+            raise RuntimeError("503 Service Unavailable")
         return dict(self._owned)
 
     async def episodes(self, item_id):
+        if self._episodes_down:
+            raise RuntimeError("All connection attempts failed")
         return set(self._episodes.get(item_id, set()))
 
 
@@ -647,6 +653,68 @@ async def test_movie_cycle_jellyfin_disabled_keeps_grabbed(tmp_path):
     tr = FakeTransmission()
     out = await run_movie_cycle(cfg, lib, FakeSearch([_r("Dune.2024.1080p", infohash="X")]),
                                 tr, MonitorHistory(tmp_path / "m.json"), jellyfin=None)
+    assert out == []
+    assert tr.added == []
+
+
+# --- Jellyfin down: unknown is not "absent" (seen in production, Dexter: Resurrection S01) ---
+
+async def test_series_cycle_sends_nothing_while_jellyfin_is_down(tmp_path):
+    # Season 1 was owned before the show was followed: only Jellyfin knew it. Jellyfin
+    # restarting (503) read as "no episode", and a second copy of the season was sent.
+    lib = _slib(tmp_path)
+    cfg = Config(monitor=MonitorConfig(enabled=True))
+    tr = FakeTransmission()
+    jf = FakeJellyfin(down=True)
+    tmdb = FakeTmdb(episodes={1: {"S01E01", "S01E02"}})
+    out = await run_series_cycle(cfg, lib, FakeSearch([_r("Show.S01.COMPLETE.2160p", infohash="P")]),
+                                 tr, MonitorHistory(tmp_path / "m.json"), jellyfin=jf, tmdb=tmdb)
+    assert out == []
+    assert tr.added == []
+
+
+async def test_series_cycle_skips_a_show_whose_episodes_jellyfin_cannot_list(tmp_path):
+    lib = _slib(tmp_path)
+    cfg = Config(monitor=MonitorConfig(enabled=True))
+    tr = FakeTransmission()
+    jf = FakeJellyfin(owned={"tv:1": "jf1"}, episodes_down=True)
+    tmdb = FakeTmdb(episodes={1: {"S01E01", "S01E02"}})
+    out = await run_series_cycle(cfg, lib, FakeSearch([_r("Show.S01.COMPLETE.2160p", infohash="P")]),
+                                 tr, MonitorHistory(tmp_path / "m.json"), jellyfin=jf, tmdb=tmdb)
+    assert out == []
+    assert tr.added == []
+
+
+async def test_series_cycle_uses_the_real_client_failure_signal(tmp_path):
+    # The real client never raises: it must still tell "unreachable" from "empty".
+    import httpx
+    import respx
+
+    from torsearch.config import JellyfinConfig
+    from torsearch.jellyfin.client import JellyfinClient
+
+    lib = _slib(tmp_path)
+    cfg = Config(monitor=MonitorConfig(enabled=True))
+    tr = FakeTransmission()
+    jf = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    tmdb = FakeTmdb(episodes={1: {"S01E01"}})
+    with respx.mock:
+        respx.get("http://jelly/Items").mock(return_value=httpx.Response(503))
+        out = await run_series_cycle(cfg, lib, FakeSearch([_r("Show.S01E01.1080p", infohash="A")]),
+                                     tr, MonitorHistory(tmp_path / "m.json"), jellyfin=jf, tmdb=tmdb)
+    assert out == []
+    assert tr.added == []
+
+
+async def test_movie_cycle_does_not_regrab_while_jellyfin_is_down(tmp_path):
+    lib = _lib(tmp_path)
+    now = datetime.now(UTC)
+    lib.mark_grabbed(1, "Dune.2024.old", now - timedelta(hours=72))
+    cfg = Config(monitor=MonitorConfig(enabled=True, regrab_hours=48))
+    tr = FakeTransmission()
+    jf = FakeJellyfin(down=True)
+    out = await run_movie_cycle(cfg, lib, FakeSearch([_r("Dune.2024.1080p", seeders=50, infohash="X")]),
+                                tr, MonitorHistory(tmp_path / "m.json"), jellyfin=jf)
     assert out == []
     assert tr.added == []
 

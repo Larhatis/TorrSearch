@@ -343,16 +343,45 @@ async def _list_torrents_or_empty(transmission) -> list:
         return []
 
 
+async def _jellyfin_owned(jellyfin) -> dict[str, str] | None:
+    """Jellyfin ownership map: ``{}`` without Jellyfin, ``None`` when it cannot answer.
+
+    ``None`` means unknown, never "nothing owned": read as empty, a Jellyfin restart made
+    every show look missing and a second copy of an owned season was sent.
+    """
+    if jellyfin is None or not getattr(jellyfin, "enabled", False):
+        return {}
+    try:
+        if hasattr(jellyfin, "owned_or_none"):
+            return await jellyfin.owned_or_none()
+        return await jellyfin.owned()
+    except Exception as exc:
+        logger.warning("Jellyfin owned() failed: %s", exc)
+        return None
+
+
+async def _jellyfin_episodes(jellyfin, item_id: str) -> set[str] | None:
+    """Episodes Jellyfin holds for a series item, ``None`` when it cannot answer."""
+    try:
+        if hasattr(jellyfin, "episodes_or_none"):
+            return await jellyfin.episodes_or_none(item_id)
+        return await jellyfin.episodes(item_id)
+    except Exception as exc:
+        logger.warning("Jellyfin episodes() failed: %s", exc)
+        return None
+
+
 def _movie_needs_grab(movie, jellyfin, owned_map, now, window) -> bool:
     """Whether a movie should be (re)hunted this cycle.
 
     Never grabbed -> yes. Grabbed: with Jellyfin as truth, an absent movie past the
     cooldown window means the download failed -> re-hunt; present or still in cooldown ->
-    skip. Without Jellyfin we keep ``grabbed`` permanent (no truth source).
+    skip. Without Jellyfin we keep ``grabbed`` permanent (no truth source), and while
+    Jellyfin cannot answer (``owned_map`` is ``None``) we wait for the next cycle.
     """
     if movie.status != "grabbed":
         return True
-    if jellyfin is None or not getattr(jellyfin, "enabled", False):
+    if jellyfin is None or not getattr(jellyfin, "enabled", False) or owned_map is None:
         return False
     if f"movie:{movie.tmdb_id}" in owned_map:
         return False
@@ -437,12 +466,9 @@ async def run_movie_cycle(config, library, search_service, transmission, history
     budget = budget or DiskBudget(transmission, config)
     profile = config.library
     created: list[MonitorRecord] = []
-    owned_map: dict[str, str] = {}
-    if jellyfin is not None and getattr(jellyfin, "enabled", False):
-        try:
-            owned_map = await jellyfin.owned()
-        except Exception as exc:
-            logger.warning("Jellyfin owned() failed: %s", exc)
+    owned_map = await _jellyfin_owned(jellyfin)
+    if owned_map is None:
+        logger.warning("Jellyfin injoignable : films deja envoyes non relances a ce cycle")
     now = datetime.now(UTC)
     window = timedelta(hours=config.monitor.regrab_hours)
     torrent_names: list[str] | None = None  # fetched lazily, once per cycle
@@ -601,8 +627,8 @@ def _history_episodes(series, records, now, window):
 
 async def _series_have(
     series, jellyfin, owned_map, records, now, window, transmission=None,
-) -> set[str]:
-    """Episodes considered already on hand.
+) -> set[str] | None:
+    """Episodes considered already on hand, ``None`` when Jellyfin cannot tell.
 
     With Jellyfin as source of truth: present-on-disk + recently-grabbed (cooldown) +
     legacy grabs (recorded before timestamps existed) + transmission downloads.
@@ -615,13 +641,12 @@ async def _series_have(
     if jellyfin is None or not getattr(jellyfin, "enabled", False):
         return set(series.grabbed) | recent | historic | tr_eps
 
-    present: set[str] = set()
+    present: set[str] | None = set()
     item_id = owned_map.get(f"tv:{series.tmdb_id}")
     if item_id:
-        try:
-            present = await jellyfin.episodes(item_id)
-        except Exception as exc:
-            logger.warning("Jellyfin episodes for '%s' failed: %s", series.title, exc)
+        present = await _jellyfin_episodes(jellyfin, item_id)
+        if present is None:
+            return None
     legacy = set(series.grabbed) - historic
     return present | recent | legacy | tr_eps
 
@@ -650,12 +675,11 @@ async def run_series_cycle(config, series_library, search_service, transmission,
     profile = config.library
     created: list[MonitorRecord] = []
     # Fetched once per cycle (not once per series): Jellyfin ownership map + grab log.
-    owned_map: dict[str, str] = {}
-    if jellyfin is not None and getattr(jellyfin, "enabled", False):
-        try:
-            owned_map = await jellyfin.owned()
-        except Exception as exc:
-            logger.warning("Jellyfin owned() failed: %s", exc)
+    owned_map = await _jellyfin_owned(jellyfin)
+    if owned_map is None:
+        # Unknown is not "absent": an owned season would be sent a second time.
+        logger.warning("Jellyfin injoignable : series reportees au prochain cycle")
+        return created
     records = history.records()
     now = datetime.now(UTC)
     window = timedelta(hours=config.monitor.regrab_hours)
@@ -665,6 +689,9 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         have = await _series_have(
             series, jellyfin, owned_map, records, now, window, transmission=transmission,
         )
+        if have is None:
+            logger.warning("Jellyfin injoignable pour %s : serie reportee au prochain cycle", series.title)
+            continue
         air_dates = await _series_air_dates(series, tmdb)
         aired = set(air_dates)
         if aired:

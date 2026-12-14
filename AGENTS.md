@@ -21,10 +21,26 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.12.4)
+## 2. État actuel (v0.13.2)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.13.2 — constaté en production : saison 1 de *Dexter: Resurrection* téléchargée en double.
+  Elle était déjà là avant le suivi (jamais dans `grabbed`), seul Jellyfin le savait ; au
+  redémarrage du NAS, Jellyfin répondait 503, `owned()` (résilient) rendait `{}` et la saison
+  passait pour manquante. `JellyfinClient.owned_or_none` / `episodes_or_none` distinguent
+  « injoignable » (`None`) de « vide » ; Jellyfin activé mais injoignable ⇒ le cycle des séries
+  n'envoie rien (série par série si seuls ses épisodes échouent) et aucun film déjà envoyé n'est
+  relancé. `owned()` reste résilient pour les pages web.
+- v0.13.1 — constaté en production sur 4 recherches réelles : le repli « mots collés » ne vaut
+  plus que pour une requête de plusieurs mots (« dune » trouvait « D'une ») ; en catégorie
+  « Tout », les résultats `Category.OTHER` (musique, livres, jeux, X) comptent comme hors sujet.
+- v0.13.0 — recherche manuelle plus propre : `relevance.is_on_topic` masque par défaut les
+  releases dont le nom ne contient pas tous les mots de la recherche (accents, articles,
+  `SxxEyy` et résolution ignorés, synonymes de chiffres, « Spider-Man » = « Spiderman ») ou
+  datées à plus d'un an de l'année demandée ; bandeau « N résultats hors sujet masqués —
+  Afficher » (`show_all=1`). Filtres → cases « Trackers » (`tracker=…`, aucune case = tous) :
+  seuls les trackers cochés sont interrogés (`search(..., only=...)`).
 - v0.12.4 — dossier d'une série **non suivie** (envoi manuel, recherche libre auto) :
   `series_folder.find_release_folder` cherche la série par nom dans Jellyfin
   (`JellyfinClient.series_list` : nom, titre original, année, dossier, épisodes ; `_series_matches`),
@@ -285,7 +301,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **938 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **969 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
