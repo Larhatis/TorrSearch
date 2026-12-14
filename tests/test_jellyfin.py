@@ -394,3 +394,30 @@ async def test_series_list_carries_names_years_and_folders():
     assert "OriginalTitle" in route.calls[0].request.url.params["Fields"]
     assert "ProductionYear" in route.calls[0].request.url.params["Fields"]
     assert await JellyfinClient(JellyfinConfig()).series_list() is None
+
+
+async def test_owned_or_none_tells_unreachable_from_empty():
+    c = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    with respx.mock:
+        respx.get("http://jelly/Items").mock(return_value=httpx.Response(503))
+        assert await c.owned_or_none() is None
+        assert await c.owned() == {}
+    with respx.mock:
+        respx.get("http://jelly/Items").mock(return_value=httpx.Response(200, json={"Items": []}))
+        assert await c.owned_or_none() == {}
+
+
+async def test_owned_or_none_disabled_is_empty():
+    assert await JellyfinClient(JellyfinConfig()).owned_or_none() == {}
+
+
+async def test_episodes_or_none_tells_unreachable_from_empty():
+    c = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    with respx.mock:
+        respx.get("http://jelly/Shows/x/Episodes").mock(side_effect=httpx.ConnectError("down"))
+        assert await c.episodes_or_none("x") is None
+        assert await c.episodes("x") == set()
+    with respx.mock:
+        respx.get("http://jelly/Shows/x/Episodes").mock(return_value=httpx.Response(
+            200, json={"Items": [{"ParentIndexNumber": 1, "IndexNumber": 2}]}))
+        assert await c.episodes_or_none("x") == {"S01E02"}

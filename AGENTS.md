@@ -21,10 +21,17 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.13.1)
+## 2. État actuel (v0.13.2)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.13.2 — constaté en production : saison 1 de *Dexter: Resurrection* téléchargée en double.
+  Elle était déjà là avant le suivi (jamais dans `grabbed`), seul Jellyfin le savait ; au
+  redémarrage du NAS, Jellyfin répondait 503, `owned()` (résilient) rendait `{}` et la saison
+  passait pour manquante. `JellyfinClient.owned_or_none` / `episodes_or_none` distinguent
+  « injoignable » (`None`) de « vide » ; Jellyfin activé mais injoignable ⇒ le cycle des séries
+  n'envoie rien (série par série si seuls ses épisodes échouent) et aucun film déjà envoyé n'est
+  relancé. `owned()` reste résilient pour les pages web.
 - v0.13.1 — constaté en production sur 4 recherches réelles : le repli « mots collés » ne vaut
   plus que pour une requête de plusieurs mots (« dune » trouvait « D'une ») ; en catégorie
   « Tout », les résultats `Category.OTHER` (musique, livres, jeux, X) comptent comme hors sujet.
@@ -294,7 +301,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **962 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **969 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
