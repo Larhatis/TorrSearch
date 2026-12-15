@@ -169,6 +169,12 @@ def test_quick_add_saved_search(tmp_path):
     assert ctx.config.monitor.enabled is True
 
 
+def test_quick_add_escapes_the_search_name(tmp_path):
+    client, _, _ = _client(tmp_path)
+    resp = client.post("/surveillance/quick-add", data={"query": "<em>Avatar", "cat": "movies"})
+    assert "<em>Avatar" not in resp.text and "&lt;em&gt;Avatar" in resp.text
+
+
 def test_quick_add_duplicate(tmp_path):
     client, ctx, _ = _client(tmp_path)
     client.post("/surveillance/quick-add", data={"query": "Avatar 3", "cat": "movies"})

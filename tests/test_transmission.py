@@ -119,7 +119,7 @@ class FakeRpcFull:
         ]
         self.calls = []
 
-    def get_torrents(self):
+    def get_torrents(self, arguments=None):
         return self.torrents
 
     def stop_torrent(self, tid):
@@ -165,7 +165,7 @@ async def test_remove_calls_remove_torrent_without_data():
 
 async def test_rpc_does_not_block_the_event_loop():
     class SlowRpc(FakeRpcFull):
-        def get_torrents(self):
+        def get_torrents(self, arguments=None):
             time.sleep(0.3)  # blocking I/O, like the real transmission-rpc client
             return self.torrents
 
@@ -304,7 +304,7 @@ async def test_remove_with_delete_data():
 
 async def test_list_torrents_maps_extended_fields():
     class ExtendedRpc(FakeRpcFull):
-        def get_torrents(self):
+        def get_torrents(self, arguments=None):
             return [
                 _fake_torrent(
                     id=3, name="C", progress=75.0, status="downloading",

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from html import escape
+
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
@@ -249,7 +251,7 @@ async def quick_add_search(
         toast = (
             f'<div id="toast" hx-swap-oob="innerHTML">'
             f'<div class="rounded bg-emerald-600 px-3 py-2 text-sm text-white shadow-lg">'
-            f'« {search_name} » sera telecharge automatiquement des sa premiere sortie en torrent.'
+            f'« {escape(search_name)} » sera telecharge automatiquement des sa premiere sortie en torrent.'
             f'</div></div>'
         )
         return HTMLResponse(content=f"{badge}{toast}")
@@ -261,5 +263,5 @@ async def quick_add_search(
         )
         return HTMLResponse(content=badge)
     except ValidationError as exc:
-        badge = f'<div class="text-xs text-red-400">{exc}</div>'
+        badge = f'<div class="text-xs text-red-400">{escape(str(exc))}</div>'
         return HTMLResponse(content=badge)

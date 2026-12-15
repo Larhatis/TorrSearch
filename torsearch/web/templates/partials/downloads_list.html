@@ -108,16 +108,20 @@
             <i class="ti ti-player-pause"></i> Pause
           </button>
           {% endif %}
-          <button hx-post="/downloads/{{ t.id }}/delete?filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
+          {% if t.info_hash %}
+          <button hx-post="/downloads/{{ t.info_hash }}/delete?filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
                   title="Supprimer le torrent"
                   class="rounded bg-slate-800 hover:bg-red-700/80 border border-slate-700 hover:border-red-600 px-2 py-1 text-xs text-slate-300 hover:text-white transition-colors">
             <i class="ti ti-trash"></i> Supprimer
           </button>
-          <button hx-post="/downloads/{{ t.id }}/delete?delete_data=true&filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
+          {% if is_admin %}
+          <button hx-post="/downloads/{{ t.info_hash }}/delete?delete_data=true&filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
                   title="Supprimer avec donnees"
                   class="rounded bg-red-700 hover:bg-red-600 px-2 py-1 text-xs text-white transition-colors">
             <i class="ti ti-trash-x"></i> + Donnees
           </button>
+          {% endif %}
+          {% endif %}
         </div>
       </div>
       <div class="flex items-center gap-3">

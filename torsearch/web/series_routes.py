@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from torsearch.models import WantedSeries
 from torsearch.web.authz import require_member
 from torsearch.web.templating import templates
+from torsearch.web.watching import start_watching, watched_badge
 
 series_router = APIRouter()
 
@@ -27,13 +28,7 @@ async def series_add(
         year=year or None, poster_path=poster_path or None,
         added_at=datetime.now(UTC),
     ))
-    ctx = request.app.state.ctx
-    if hasattr(ctx, "update_settings") and hasattr(ctx, "config") and not ctx.config.monitor.enabled:
-        from torsearch.settings.mutations import set_monitor
-        ctx.update_settings(set_monitor(ctx.config, ctx.config.monitor.model_copy(update={"enabled": True})))
-    runner = getattr(request.app.state, "monitor", None)
-    if runner is not None:
-        runner.wake()
+    start_watching(request)
 
     target = request.headers.get("HX-Target", "")
     if target == "series-detail-view":
@@ -43,17 +38,7 @@ async def series_add(
     message = "Serie suivie." if added else "Serie deja suivie."
     if target.startswith("media-action-") or target == "modal-action-wrapper":
         badge_id = target if target == "modal-action-wrapper" else f"media-action-tv-{tmdb_id}"
-        badge = (
-            f'<div id="{badge_id}" '
-            f'class="mt-1.5 flex items-center justify-center gap-1 rounded '
-            f'bg-emerald-500/10 border border-emerald-500/20 px-2 py-1.5 text-xs text-emerald-400 font-medium">'
-            f'<i class="ti ti-check"></i> En surveillance</div>'
-        )
-        toast = (
-            f'<div id="toast" hx-swap-oob="innerHTML">'
-            f'<div class="rounded bg-emerald-600 px-3 py-2 text-sm text-white shadow-lg">{message}</div></div>'
-        )
-        return HTMLResponse(content=f"{badge}{toast}")
+        return watched_badge(request, badge_id, message)
     return templates.TemplateResponse(request, "partials/toast.html", {"ok": True, "message": message})
 
 

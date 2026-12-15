@@ -99,15 +99,36 @@ def test_resume_calls_transmission():
 
 
 def test_delete_calls_transmission():
-    fake = FakeTransmission([_ti(id=5, name="X")])
-    _client(fake).post("/downloads/5/delete")
+    fake = FakeTransmission([_ti(id=5, name="X", info_hash="abc")])
+    _client(fake).post("/downloads/abc/delete")
     assert ("remove", 5, False) in fake.calls
 
 
 def test_delete_calls_transmission_with_delete_data():
-    fake = FakeTransmission([_ti(id=5, name="X")])
-    _client(fake).post("/downloads/5/delete?delete_data=true")
+    fake = FakeTransmission([_ti(id=5, name="X", info_hash="abc")])
+    _client(fake).post("/downloads/abc/delete?delete_data=true")
     assert ("remove", 5, True) in fake.calls
+
+
+def test_delete_targets_infohash_not_a_stale_id():
+    # Transmission renumbers its torrents on restart: the page's id may now be another torrent.
+    fake = FakeTransmission([_ti(id=1, name="Other", info_hash="other"), _ti(id=7, name="X", info_hash="ABC")])
+    _client(fake).post("/downloads/abc/delete?delete_data=true")
+    assert fake.calls == [("remove", 7, True)]
+
+
+def test_delete_of_a_vanished_torrent_removes_nothing():
+    fake = FakeTransmission([_ti(id=5, name="Other", info_hash="other")])
+    resp = _client(fake).post("/downloads/abc/delete?delete_data=true")
+    assert fake.calls == []
+    assert "introuvable" in resp.text
+
+
+def test_list_buttons_target_infohash():
+    fake = FakeTransmission([_ti(id=5, name="X", info_hash="abc")])
+    html = _client(fake).get("/downloads/list").text
+    assert "/downloads/abc/delete" in html
+    assert "/downloads/5/delete" not in html
 
 
 def test_activity_alias_renders_downloads_page():

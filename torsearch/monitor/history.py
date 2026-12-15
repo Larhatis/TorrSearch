@@ -73,7 +73,8 @@ class MonitorHistory:
     def add(self, record: MonitorRecord) -> None:
         self._c.upsert(uuid.uuid4().hex, record.model_dump(mode="json"))
         if self._max_records:
-            self._c.trim(self._max_records)
+            # Grabs are kept: for a free search they are the only "already sent" memory.
+            self._c.trim(self._max_records, keep_if=("kind", "grabbed"))
 
     def remove_where(self, predicate) -> int:
         """Delete the records matching ``predicate``; returns how many were removed."""
