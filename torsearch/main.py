@@ -16,6 +16,7 @@ from torsearch.monitor.grabs import GrabRegistry
 from torsearch.monitor.history import MonitorHistory
 from torsearch.monitor.runner import MonitorRunner
 from torsearch.monitor.schedule import SearchSchedule
+from torsearch.monitor.verdicts import SearchVerdicts
 from torsearch.requests.store import RequestStore
 from torsearch.search.outages import TrackerOutages
 from torsearch.settings.store import SettingsStore
@@ -65,6 +66,7 @@ def build_app(
     series_library = SeriesLibrary(db.collection("series"), migrate_from=series_path)
     blacklist = Blacklist(db.collection("blacklist"))
     grabs = GrabRegistry(db.collection("grabs"))
+    verdicts = SearchVerdicts(db.collection("search_verdicts"))
     grabs.seed_from_history(history.records())
     log_handler = logbuffer.install()
     # The session key lives next to the database, i.e. in the /data volume under Docker.
@@ -78,6 +80,7 @@ def build_app(
     monitor = MonitorRunner(
         ctx, history, library=library, series_library=series_library, blacklist=blacklist,
         schedule=SearchSchedule(db.collection("search_schedule")), requests_store=requests_store, grabs=grabs,
+        verdicts=verdicts,
     )
     # Claude's connector needs a public HTTPS address (e.g. a Cloudflare tunnel) and a login.
     public_url = os.environ.get("TORSEARCH_PUBLIC_URL", "").strip().rstrip("/") or None
@@ -93,7 +96,7 @@ def build_app(
         ctx, history=history, monitor=monitor, auth=auth,
         library=library, series_library=series_library, users=users,
         requests_store=requests_store, blacklist=blacklist, db=db, log_handler=log_handler, grabs=grabs,
-        public_url=public_url, claude_provider=claude_provider,
+        public_url=public_url, claude_provider=claude_provider, verdicts=verdicts,
     )
 
 

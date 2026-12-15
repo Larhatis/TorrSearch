@@ -70,8 +70,8 @@ class Verdict:
     @property
     def summary(self) -> str:
         if self.sent:
-            n = len(self.sent)
-            return f"{_plural(self.results, 'resultat')}, {n} release{'s' if n > 1 else ''} envoyee{'s' if n > 1 else ''}"
+            n, s = len(self.sent), "s" if len(self.sent) > 1 else ""
+            return f"{_plural(self.results, 'resultat')}, {n} release{s} envoyee{s}"
         if self.results == 0:
             return "aucun resultat sur les trackers"
         if self.chosen:
