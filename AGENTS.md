@@ -21,10 +21,19 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.13.4)
+## 2. État actuel (v0.14.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.14.0 — alerte « tracker injoignable » (constaté : un tracker en échec DNS plusieurs jours,
+  visible seulement dans le panneau d'état). `search/outages.py` : `TrackerOutages` retient,
+  par tracker, le début de la panne en cours (premier échec sans aucun succès depuis) ;
+  `SearchService._query` l'alimente (toute recherche, flux RSS compris ; HTTP 429 neutre). Gardé
+  en base (collection `tracker_outages`, écrite seulement au début et à la fin d'une panne) :
+  le NAS redémarre chaque jour, en mémoire 24 h ne seraient jamais atteintes. Partagé par
+  `AppContext` comme les throttles. Au-delà de 24 h (`OUTAGE_ALERT_AFTER`), notification
+  « TorrSearch - tracker injoignable » une fois par jour (`DailyNotice`), surveillance active
+  seulement, dernière erreur passée par `redact()`.
 - v0.13.4 — même famille que v0.13.2, côté Transmission : `_transmission_series_episodes`
   avalait l'erreur de listage et rendait un ensemble vide, donc un épisode en cours de
   téléchargement (absent de Jellyfin et de l'historique récent) passait pour manquant.
@@ -315,7 +324,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **976 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **987 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -347,7 +356,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `indexers/torznab.py` | Client Torznab : recherche, `test()` (`t=caps`), suivi **sûr** des redirections, `RateLimited` sur HTTP 429. |
 | `indexers/throttle.py` | `TrackerThrottle` : une requête à la fois par tracker, délai minimal, pause. |
 | `parser/release.py` | Parseur de nom de release (titre, année, SxxEyy, résolution, source, flag `is_banned_source`, langue, codec). |
-| `search/` | `service.py` (recherche parallèle, dédoublonnage) ; `matcher.py` (vérification stricte du titre/année, rejet des suites et faux-positifs) ; `decision.py` (ranking langues/qualité, sélection optimale, couverture gloutonne des saisons) ; `filters.py` (filtres basiques). |
+| `search/` | `service.py` (recherche parallèle, dédoublonnage) ; `matcher.py` (vérification stricte du titre/année, rejet des suites et faux-positifs) ; `decision.py` (ranking langues/qualité, sélection optimale, couverture gloutonne des saisons) ; `filters.py` (filtres basiques) ; `outages.py` (depuis quand chaque tracker échoue, gardé en base). |
 | `transmission/client.py` | Façade **async** sur `transmission-rpc` (bloquant) : pool de threads dédié, délais 10 s / 60 s pour l'ajout. |
 | `metadata/tmdb.py` | Client TMDB (httpx) avec support `original_title`. |
 | `jellyfin/client.py` | Client Jellyfin (httpx) avec cache mémoire des items (30s) et détection de présence (`find_matching()`). |
