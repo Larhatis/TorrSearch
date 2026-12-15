@@ -543,7 +543,8 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                                                           notifier, created, grabs, budget, verdicts)
             if verdicts is not None and (searched or sent):
                 verdicts.record(key, now, len(all_results), explain_rejections(all_results, **criteria),
-                                chosen=[pick.title] if pick else [], sent=[pick.title] if pick and sent else [])
+                                chosen=[pick.title] if pick else [], sent=[pick.title] if pick and sent else [],
+                                targeted=searched)
             if pick is None and searched:
                 cap = profile.max_movie_size
                 too_big = sum(1 for r in all_results if cap and r.size > cap)
@@ -773,7 +774,8 @@ async def run_series_cycle(config, series_library, search_service, transmission,
                 have |= covered
                 newly.extend(covered)
             if verdicts is not None and (searched or sent):
-                verdicts.record(key, now, len(all_results), rejections, chosen=chosen, sent=sent)
+                verdicts.record(key, now, len(all_results), rejections, chosen=chosen, sent=sent,
+                                targeted=searched)
 
         replacements = select_series_replacements(
             all_results,

@@ -185,3 +185,35 @@ def test_build_app_exposes_verdicts_kept_in_the_database(tmp_path):
               "requests_path": str(d / "requests.json"), "db_path": str(d / "torsearch.db")}
     main.build_app(**kwargs).state.verdicts.block("movie:1", "disk", NOW)
     assert main.build_app(**kwargs).state.verdicts.get("movie:1").blocked == "disk"
+
+
+async def test_disk_postponement_survives_a_pass_without_targeted_search(tmp_path):
+    # Review finding: the next RSS pass wiped "disk" and the card then claimed a Transmission failure.
+    lib, verdicts = _movies(tmp_path), SearchVerdicts()
+    big = _r("Dune.2024.1080p.MULTi.WEB", "A", size=20 * GB)
+    v = await _movie_cycle(tmp_path, [big], tr=Transmission(free=30 * GB), lib=lib, verdicts=verdicts)
+    assert v.blocked == "disk"
+    schedule = SearchSchedule()
+    schedule.mark("movie:1", datetime.now(UTC), movie_signature(lib.list()[0]))
+    feed = [_r("Other.Movie.2024.1080p.MULTi", "Z")]
+    v = await _movie_cycle(tmp_path, [], tr=Transmission(free=30 * GB), lib=lib, verdicts=verdicts,
+                           feed=feed, schedule=schedule)
+    assert v.blocked == "disk"
+    assert v.summary == "1 resultat, envoi reporte"
+    v = await _movie_cycle(tmp_path, [big], tr=Transmission(free=500 * GB), lib=lib, verdicts=verdicts)
+    assert v.blocked is None and v.sent == ["Dune.2024.1080p.MULTi.WEB"]
+
+
+async def test_rss_send_does_not_count_the_whole_feed(tmp_path):
+    # Review finding: a send from the feed recorded "150 resultats · 140 autre titre".
+    from torsearch.monitor.schedule import series_signature
+
+    lib, verdicts = _series(tmp_path), SearchVerdicts()
+    schedule = SearchSchedule()
+    schedule.mark("tv:1", datetime.now(UTC), series_signature(lib.list()[0]))
+    feed = [_r("Show.S01E01.1080p.MULTi.WEB", "A")] + [_r(f"Other.S01E0{i}.1080p.MULTi", f"O{i}") for i in range(5)]
+    await run_series_cycle(_cfg(), lib, Search([]), Transmission(), MonitorHistory(tmp_path / "m.json"),
+                           tmdb=Tmdb(("S01E01",)), feed=feed, schedule=schedule, verdicts=verdicts)
+    v = verdicts.get("tv:1")
+    assert v.sent == ["Show.S01E01.1080p.MULTi.WEB"]
+    assert v.results == 1 and "autre titre" not in v.reasons

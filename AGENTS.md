@@ -34,8 +34,9 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
   garde le dernier passage : résultats, releases choisies/envoyées, décompte des raisons
   (libellés sans accents), 10 refus (« autre titre » en dernier, sinon sources décroissantes) et
   un report (`disk`, `jellyfin`, `transmission`). Écrit après une recherche ciblée **ou** un
-  envoi (un passage RSS sans envoi n'écrase rien) ; `unblock` au début du traitement de l'œuvre,
-  série complète ⇒ `forget`. Affiché sur la carte Surveillance (`partials/verdict_line.html`) et
+  envoi (un passage RSS sans envoi n'écrase rien ; un envoi sur le flux ne compte pas les autres
+  œuvres du flux) ; `unblock` au début du traitement efface une panne Jellyfin/Transmission, mais
+  « disque plein » tient jusqu'au prochain `record` sans refus de place ; série complète ⇒ `forget`. Affiché sur la carte Surveillance (`partials/verdict_line.html`) et
   dans les fiches (`partials/last_search.html`, section « Derniere recherche ») via le context
   processor `_monitor_context` ; filtre Jinja `ago`. `_grab_movie` renvoie un booléen.
 - v0.14.0 — alerte « tracker injoignable » (constaté : un tracker en échec DNS plusieurs jours,
@@ -337,7 +338,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1016 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1018 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
