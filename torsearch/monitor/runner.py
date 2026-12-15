@@ -148,10 +148,8 @@ def select_new_tv(results, filters, seen_keys: set[str], seen_episodes: set[str]
     return picks
 
 
-async def _transmission_series_episodes(transmission, title: str, original_title: str | None = None) -> set[str]:
-    """Retrieve episodes of a series currently downloading or completed in Transmission."""
-    if transmission is None or not hasattr(transmission, "list_torrents"):
-        return set()
+def _transmission_series_episodes(torrents, title: str, original_title: str | None = None) -> set[str]:
+    """Episodes of a series among Transmission's torrents (downloading or completed)."""
     from torsearch.parser.release import parse_release
     from torsearch.search.matcher import match_media_title, normalize_title
 
@@ -160,22 +158,18 @@ async def _transmission_series_episodes(transmission, title: str, original_title
     norm_title = normalize_title(clean_title)
     clean_orig = (parse_release(original_title).clean_title or original_title) if original_title else None
     norm_orig = normalize_title(clean_orig) if clean_orig else None
-    try:
-        torrents = await transmission.list_torrents()
-        for t in torrents:
-            t_eps = parse_episodes(t.name)
-            if not t_eps:
-                continue
-            rel = parse_release(t.name)
-            t_clean = normalize_title(rel.clean_title) if rel.clean_title else None
-            matches = (
-                (t_clean and t_clean in (norm_title, norm_orig))
-                or match_media_title(rel, target_title=clean_title, target_original_title=clean_orig, is_series=True)
-            )
-            if matches:
-                eps |= t_eps
-    except Exception as exc:
-        logger.debug("Failed listing torrents for series '%s': %s", title, exc)
+    for t in torrents:
+        t_eps = parse_episodes(t.name)
+        if not t_eps:
+            continue
+        rel = parse_release(t.name)
+        t_clean = normalize_title(rel.clean_title) if rel.clean_title else None
+        matches = (
+            (t_clean and t_clean in (norm_title, norm_orig))
+            or match_media_title(rel, target_title=clean_title, target_original_title=clean_orig, is_series=True)
+        )
+        if matches:
+            eps |= t_eps
     return eps
 
 
@@ -253,14 +247,13 @@ async def run_cycle(
                         break
 
             # 2. Check Transmission for active or completed torrents of this show
-            if transmission is not None and hasattr(transmission, "list_torrents"):
-                seen_eps |= await _transmission_series_episodes(transmission, clean_sname)
-                try:
-                    for t in await transmission.list_torrents():
-                        if t.info_hash:
-                            seen_keys.add(t.info_hash.lower())
-                except Exception:
-                    pass
+            torrents = await _list_torrents_or_none(transmission)
+            if torrents is None:
+                # Unknown is not "nothing downloading": an episode in progress would be sent again.
+                logger.warning("Transmission injoignable : recherche %s reportee au prochain cycle", saved.name)
+                continue
+            seen_eps |= _transmission_series_episodes(torrents, clean_sname)
+            seen_keys |= {t.info_hash.lower() for t in torrents if t.info_hash}
 
             picks = select_new_tv(results, filters, seen_keys, seen_eps)
         else:
@@ -333,14 +326,19 @@ async def run_cycle(
     return created
 
 
-async def _list_torrents_or_empty(transmission) -> list:
+async def _list_torrents_or_none(transmission) -> list | None:
+    """Transmission's torrents: ``[]`` without a client, ``None`` when it cannot answer."""
     if transmission is None or not hasattr(transmission, "list_torrents"):
         return []
     try:
         return list(await transmission.list_torrents())
     except Exception as exc:
-        logger.warning("Transmission list for series folder failed: %s", exc)
-        return []
+        logger.warning("Transmission list failed: %s", exc)
+        return None
+
+
+async def _list_torrents_or_empty(transmission) -> list:
+    return await _list_torrents_or_none(transmission) or []
 
 
 async def _jellyfin_owned(jellyfin) -> dict[str, str] | None:
@@ -626,7 +624,7 @@ def _history_episodes(series, records, now, window):
 
 
 async def _series_have(
-    series, jellyfin, owned_map, records, now, window, transmission=None,
+    series, jellyfin, owned_map, records, now, window, torrents=(),
 ) -> set[str] | None:
     """Episodes considered already on hand, ``None`` when Jellyfin cannot tell.
 
@@ -636,7 +634,7 @@ async def _series_have(
     (TorrSearch does not mount the disks: Jellyfin and Transmission are what sees the files.)
     """
     recent, historic = _history_episodes(series, records, now, window)
-    tr_eps = await _transmission_series_episodes(transmission, series.title, series.original_title)
+    tr_eps = _transmission_series_episodes(torrents, series.title, series.original_title)
 
     if jellyfin is None or not getattr(jellyfin, "enabled", False):
         return set(series.grabbed) | recent | historic | tr_eps
@@ -680,6 +678,11 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         # Unknown is not "absent": an owned season would be sent a second time.
         logger.warning("Jellyfin injoignable : series reportees au prochain cycle")
         return created
+    # Listed once per cycle; unknown is not "nothing downloading" either.
+    torrents = await _list_torrents_or_none(transmission)
+    if torrents is None:
+        logger.warning("Transmission injoignable : series reportees au prochain cycle")
+        return created
     records = history.records()
     now = datetime.now(UTC)
     window = timedelta(hours=config.monitor.regrab_hours)
@@ -687,7 +690,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
     taken = _taken_keys(records)
     for series in series_library.list():
         have = await _series_have(
-            series, jellyfin, owned_map, records, now, window, transmission=transmission,
+            series, jellyfin, owned_map, records, now, window, torrents=torrents,
         )
         if have is None:
             logger.warning("Jellyfin injoignable pour %s : serie reportee au prochain cycle", series.title)

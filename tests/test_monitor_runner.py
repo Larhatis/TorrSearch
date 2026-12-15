@@ -23,10 +23,11 @@ class FakeSearch:
 
 
 class FakeTransmission:
-    def __init__(self, torrents=None):
+    def __init__(self, torrents=None, list_error=False):
         self.added = []
         self.dirs = []
         self._torrents = torrents or []
+        self._list_error = list_error
 
     async def add(self, url, download_dir=None):
         self.added.append(url)
@@ -34,6 +35,8 @@ class FakeTransmission:
         return 1
 
     async def list_torrents(self):
+        if self._list_error:
+            raise TimeoutError("Transmission did not answer")
         return list(self._torrents)
 
 
@@ -716,6 +719,33 @@ async def test_movie_cycle_does_not_regrab_while_jellyfin_is_down(tmp_path):
     out = await run_movie_cycle(cfg, lib, FakeSearch([_r("Dune.2024.1080p", seeders=50, infohash="X")]),
                                 tr, MonitorHistory(tmp_path / "m.json"), jellyfin=jf)
     assert out == []
+    assert tr.added == []
+
+
+# --- Transmission cannot list: unknown is not "nothing downloading" either ---
+
+async def test_series_cycle_sends_nothing_while_transmission_cannot_list(tmp_path):
+    # S01E01 has been downloading for days: neither in Jellyfin yet nor in the recent
+    # history. Only Transmission knows; a failed listing must not read as "missing".
+    lib = _slib(tmp_path)
+    cfg = Config(monitor=MonitorConfig(enabled=True))
+    tr = FakeTransmission([_Torrent(1, 40.0, name="Show.S01E01.1080p")], list_error=True)
+    tmdb = FakeTmdb(episodes={1: {"S01E01"}})
+    out = await run_series_cycle(cfg, lib, FakeSearch([_r("Show.S01E01.2160p", infohash="A")]),
+                                 tr, MonitorHistory(tmp_path / "m.json"), jellyfin=FakeJellyfin(), tmdb=tmdb)
+    assert out == []
+    assert tr.added == []
+
+
+async def test_free_tv_search_sends_nothing_while_transmission_cannot_list(tmp_path):
+    cfg = Config(
+        monitor=MonitorConfig(enabled=True),
+        saved_searches=[SavedSearch(name="Lanterns", query="Lanterns", category=Category.TV, mode="auto")],
+    )
+    tr = FakeTransmission([_Torrent(1, 15.0, name="Lanterns.S01E01.1080p.mkv")], list_error=True)
+    created = await run_cycle(cfg, FakeSearch([_r("Lanterns.S01E01.2160p", infohash="E01")]), tr,
+                              MonitorHistory(tmp_path / "m.json"))
+    assert created == []
     assert tr.added == []
 
 
