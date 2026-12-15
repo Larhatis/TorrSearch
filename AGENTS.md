@@ -21,10 +21,17 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.13.2)
+## 2. État actuel (v0.13.3)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.13.3 — correctifs d'un audit du dépôt (#54) : un invité ne peut plus surveiller une œuvre
+  (route `/discover/library/add` retirée) ; seul l'admin supprime des fichiers, par infohash
+  (`/downloads/{info_hash}/delete`, les ids Transmission changent au redémarrage) ;
+  `list_torrents` ne demande que les champs lus (`_LIST_FIELDS`) ; scan du disque des séries
+  retiré (le conteneur ne monte pas les disques) ; l'historique ne pousse plus dehors les envois
+  (`Collection.trim(keep_if=…)`, seule mémoire « déjà envoyé » d'une recherche libre) ;
+  `web/watching.py` + `watched_badge.html` pour « ajouté à la surveillance » (titre échappé).
 - v0.13.2 — constaté en production : saison 1 de *Dexter: Resurrection* téléchargée en double.
   Elle était déjà là avant le suivi (jamais dans `grabbed`), seul Jellyfin le savait ; au
   redémarrage du NAS, Jellyfin répondait 503, `owned()` (résilient) rendait `{}` et la saison
@@ -301,7 +308,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **969 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **974 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
