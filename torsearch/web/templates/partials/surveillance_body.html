@@ -240,9 +240,14 @@
           </div>
           {% endif %}
           {% else %}
+          {% set v = verdicts.get('movie:' ~ m.tmdb_id) if verdicts else none %}
+          {% if v %}
+          {% include "partials/verdict_line.html" %}
+          {% else %}
           <p class="mt-1 text-[11px] text-slate-400 flex items-center gap-1">
             <i class="ti ti-radar text-sky-400"></i> Recherche active trackers
           </p>
+          {% endif %}
           {% endif %}
         </div>
       </div>
@@ -324,6 +329,8 @@
             </span>
             <span class="text-[10px] text-slate-500">acquis</span>
           </div>
+          {% set v = verdicts.get('tv:' ~ s.tmdb_id) if verdicts else none %}
+          {% include "partials/verdict_line.html" %}
         </div>
       </div>
 

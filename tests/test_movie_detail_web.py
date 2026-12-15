@@ -102,3 +102,23 @@ def test_movie_regrab_unmarks_movie(tmp_path):
     resp = client.post("/movies/693134/regrab")
     assert resp.status_code == 200
     assert movies.get(693134).status == "wanted"
+
+
+def test_movie_detail_lists_the_refused_releases(tmp_path):
+    from torsearch.models import Category, SearchResult
+    from torsearch.monitor.verdicts import SearchVerdicts
+
+    verdicts = SearchVerdicts()
+    bad = SearchResult(title="Dune.2024.<script>x</script>.ENG", size=1, seeders=9, leechers=0, source="trk",
+                       category=Category.MOVIES, download_url="magnet:?xt=urn:btih:a")
+    verdicts.record("movie:693134", datetime.now(UTC), results=1,
+                    rejections=[(bad, "unsupported_language:vo")], chosen=[], sent=[])
+    movies = MovieLibrary(tmp_path / "lib.json")
+    movies.add(WantedMovie(tmdb_id=693134, title="Dune : Deuxieme partie", year="2024", added_at=NOW))
+    client = TestClient(create_app(FakeCtx(), library=movies, series_library=SeriesLibrary(tmp_path / "s.json"),
+                                   verdicts=verdicts))
+    html = client.get("/movies/693134/detail", headers={"HX-Request": "true"}).text
+    assert "Derniere recherche" in html
+    assert "1 resultat, aucun retenu" in html
+    assert "Dune.2024.&lt;script&gt;x&lt;/script&gt;.ENG" in html and "<script>x" not in html
+    assert "VO seule" in html

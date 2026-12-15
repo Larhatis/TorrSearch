@@ -21,10 +21,24 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.14.0)
+## 2. État actuel (v0.15.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- Chantier 15 — « pourquoi rien n'est téléchargé » (v0.15.0, spec
+  `docs/superpowers/specs/2026-12-15-chantier15-pourquoi-rien-design.md`) : une carte « En
+  attente » disait toujours « Recherche active trackers ». `decision.explain_rejections` rejoue les
+  critères de sélection (sans rien choisir) et rend le code de refus de chaque release
+  (`evaluate_release`, plus `not_episode`, `too_large_episode`, `already_have` pour les séries).
+  `monitor/verdicts.py` : `SearchVerdicts` (collection `search_verdicts`, clé `movie:N`/`tv:N`)
+  garde le dernier passage : résultats, releases choisies/envoyées, décompte des raisons
+  (libellés sans accents), 10 refus (« autre titre » en dernier, sinon sources décroissantes) et
+  un report (`disk`, `jellyfin`, `transmission`). Écrit après une recherche ciblée **ou** un
+  envoi (un passage RSS sans envoi n'écrase rien ; un envoi sur le flux ne compte pas les autres
+  œuvres du flux) ; `unblock` au début du traitement efface une panne Jellyfin/Transmission, mais
+  « disque plein » tient jusqu'au prochain `record` sans refus de place ; série complète ⇒ `forget`. Affiché sur la carte Surveillance (`partials/verdict_line.html`) et
+  dans les fiches (`partials/last_search.html`, section « Derniere recherche ») via le context
+  processor `_monitor_context` ; filtre Jinja `ago`. `_grab_movie` renvoie un booléen.
 - v0.14.0 — alerte « tracker injoignable » (constaté : un tracker en échec DNS plusieurs jours,
   visible seulement dans le panneau d'état). `search/outages.py` : `TrackerOutages` retient,
   par tracker, le début de la panne en cours (premier échec sans aucun succès depuis) ;
@@ -324,7 +338,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **987 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1018 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -366,6 +380,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `monitor/grabs.py` | `GrabRegistry` : torrents envoyés par l'app (infohash → origine `auto`/`manual`). |
 | `monitor/stalled.py` | Purge des torrents morts envoyés par la surveillance (règles + disjoncteur). |
 | `monitor/diskspace.py` | Espace libre des disques (via Transmission) : garde-fou avant envoi, panneau, alerte. |
+| `monitor/verdicts.py` | Dernier passage par œuvre (`SearchVerdicts`, collection `search_verdicts`) : résultats, raisons de refus, report. |
 | `claude/` | Connecteur MCP pour Claude : outils (`server.py`), fiches de release (`cards.py`), OAuth (`oauth.py`), plafonds (`limits.py`). |
 | `library/sending.py` | `send_release` : envoi d'une release choisie par une personne (interface ou Claude). |
 | `library/calendar.py` | Construction du calendrier « A venir » (épisodes TMDB + dates de sortie des films). |

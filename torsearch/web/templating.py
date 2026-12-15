@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
@@ -29,6 +30,22 @@ def _auth_context(request):
     }
 
 
-templates = Jinja2Templates(directory=str(TEMPLATES_DIR), context_processors=[_auth_context])
+def _monitor_context(request):
+    # Last pass per watched work (Surveillance cards, detail pages); None in apps built without it.
+    return {"verdicts": getattr(request.app.state, "verdicts", None)}
+
+
+def ago(when: datetime, now: datetime | None = None) -> str:
+    """« il y a 5 min », « il y a 3 h », « il y a 3 j »."""
+    minutes = int(((now or datetime.now(UTC)) - when).total_seconds() // 60)
+    if minutes < 60:
+        return f"il y a {max(minutes, 1)} min"
+    if minutes < 48 * 60:
+        return f"il y a {minutes // 60} h"
+    return f"il y a {minutes // (24 * 60)} j"
+
+
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR), context_processors=[_auth_context, _monitor_context])
+templates.env.filters["ago"] = ago
 templates.env.globals["detect_quality"] = detect_quality
 templates.env.globals["app_version"] = __version__
