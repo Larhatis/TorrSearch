@@ -21,6 +21,7 @@ from torsearch.monitor.schedule import (
 )
 from torsearch.monitor.stalled import DailyNotice, PurgeBreaker, handle_stalled_torrents
 from torsearch.notifications.notifier import Notifier
+from torsearch.redact import redact
 from torsearch.search.decision import (
     ReleaseRules,
     evaluate_release,
@@ -880,6 +881,11 @@ async def fetch_feed(config, search_service, library=None, series_library=None) 
     return feed
 
 
+def _outage_age(age: timedelta) -> str:
+    hours = int(age.total_seconds() // 3600)
+    return f"{hours} h" if hours < 48 else f"{hours // 24} j"
+
+
 class MonitorRunner:
     def __init__(self, ctx, history, notifier=None, library=None, series_library=None, blacklist=None,
                  schedule: SearchSchedule | None = None, requests_store=None, grabs=None):
@@ -895,6 +901,7 @@ class MonitorRunner:
         self._purge_notice = DailyNotice()  # "purge suspended" told at most once a day
         self._purge_breaker = PurgeBreaker()  # stays off from one cycle to the next
         self._disk_notice = DailyNotice()  # "disk nearly full" told at most once a day
+        self._tracker_notice = DailyNotice()  # "tracker unreachable" told at most once a day
         self._completed_seen: set[int] = set()
         self._task: asyncio.Task | None = None
         self._wake_event = asyncio.Event()
@@ -984,6 +991,7 @@ class MonitorRunner:
                 self._requests, getattr(self._ctx, "jellyfin", None), self._notifier, self._ctx.config,
             )
             await self._report_low_disks()
+            await self._report_tracker_outages()
             self.last_run_at = datetime.now(UTC)
             self.last_run_count = len(records)
             return records
@@ -1010,6 +1018,27 @@ class MonitorRunner:
             await self._notifier.notify_message(config.notifications, "TorrSearch - disque presque plein", body)
         except Exception as exc:
             logger.warning("Low disk notification failed: %s", exc)
+
+    async def _report_tracker_outages(self) -> None:
+        """Tell the channels, once a day, which trackers have been failing for a day or more."""
+        config = self._ctx.config
+        outages = getattr(self._ctx, "tracker_outages", None)
+        now = datetime.now(UTC)
+        # Without surveillance no cycle queries the trackers: an old failure may be long over.
+        if outages is None or not config.monitor.enabled or not self._tracker_notice.due(now.date()):
+            return
+        down = outages.down([ix.name for ix in config.indexers if ix.enabled], now)
+        if not down or not self._tracker_notice.allow(now.date()):
+            return
+        lines = [f"{name} : injoignable depuis {_outage_age(now - since)} ({redact(error)[:150]})"
+                 for name, since, error in down]
+        body = (" · ".join(lines) + ". Verifie son adresse et sa cle API dans Reglages > Trackers "
+                "(bouton Tester), ou desactive-le.")
+        logger.warning("Tracker injoignable : %s", body)
+        try:
+            await self._notifier.notify_message(config.notifications, "TorrSearch - tracker injoignable", body)
+        except Exception as exc:
+            logger.warning("Tracker outage notification failed: %s", exc)
 
     async def start(self) -> None:
         if self._task is None:

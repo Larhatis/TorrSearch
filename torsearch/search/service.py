@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from torsearch.indexers.base import Indexer, RateLimited
 from torsearch.indexers.throttle import TrackerThrottle
 from torsearch.models import Category, SearchResult
+from torsearch.search.outages import TrackerOutages
 from torsearch.search.relevance import compute_relevance
 
 logger = logging.getLogger(__name__)
@@ -21,9 +22,11 @@ class SearchService:
         timeout: float = 10.0,
         throttles: dict[str, TrackerThrottle] | None = None,
         min_interval: float = 2.0,
+        outages: TrackerOutages | None = None,
     ):
         self._indexers = indexers
         self._timeout = timeout
+        self._outages = outages  # shared with the AppContext, like the throttles
         # Shared with the AppContext so spacing and 429 pauses survive settings changes.
         self._throttles = throttles
         if throttles is not None:
@@ -92,15 +95,20 @@ class SearchService:
         self, indexer: Indexer, query: str, category: Category, reraise_limit: bool = False
     ) -> list[SearchResult]:
         try:
-            return await asyncio.wait_for(indexer.search(query, category), timeout=self._timeout)
-        except RateLimited:
+            results = await asyncio.wait_for(indexer.search(query, category), timeout=self._timeout)
+        except RateLimited:  # the tracker answered: busy, not down
             if reraise_limit:
                 raise
             logger.warning("Search on %s failed: rate limited", indexer.name)
             return []
         except Exception as exc:  # resilience: one tracker must not break the search
             logger.warning("Search on %s failed: %s", indexer.name, exc)
+            if self._outages is not None:
+                self._outages.failed(indexer.name, str(exc) or type(exc).__name__, datetime.now(UTC))
             return []
+        if self._outages is not None:
+            self._outages.succeeded(indexer.name)
+        return results
 
     @staticmethod
     def _dedupe(results: list[SearchResult]) -> list[SearchResult]:

@@ -7,16 +7,18 @@ from torsearch.indexers.registry import build_indexers
 from torsearch.indexers.throttle import TrackerThrottle
 from torsearch.jellyfin.client import JellyfinClient
 from torsearch.metadata.tmdb import TmdbClient
+from torsearch.search.outages import TrackerOutages
 from torsearch.search.service import SearchService
 from torsearch.settings.store import SettingsStore
 from torsearch.transmission.client import TransmissionClient
 
 
 class AppContext:
-    def __init__(self, store: SettingsStore):
+    def __init__(self, store: SettingsStore, outages: TrackerOutages | None = None):
         self._store = store
         self._config = store.load()
         self._throttles: dict[str, TrackerThrottle] = {}
+        self._outages = outages if outages is not None else TrackerOutages()
         self._rebuild()
 
     @property
@@ -26,6 +28,10 @@ class AppContext:
     @property
     def search_service(self) -> SearchService:
         return self._search_service
+
+    @property
+    def tracker_outages(self) -> TrackerOutages:
+        return self._outages
 
     @property
     def transmission(self) -> TransmissionClient:
@@ -46,6 +52,7 @@ class AppContext:
             timeout=self._config.search.timeout_seconds,
             throttles=self._throttles,
             min_interval=self._config.search.min_interval_seconds,
+            outages=self._outages,
         )
         self._transmission = TransmissionClient(self._config.transmission)
         self._tmdb = TmdbClient(self._effective_metadata())

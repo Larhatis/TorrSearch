@@ -17,6 +17,7 @@ from torsearch.monitor.history import MonitorHistory
 from torsearch.monitor.runner import MonitorRunner
 from torsearch.monitor.schedule import SearchSchedule
 from torsearch.requests.store import RequestStore
+from torsearch.search.outages import TrackerOutages
 from torsearch.settings.store import SettingsStore
 from torsearch.users.store import UserStore
 from torsearch.web.auth import AuthSettings
@@ -58,7 +59,7 @@ def build_app(
     db = Database(db_path)
     store = SettingsStore(db.collection("settings"), bootstrap_config_path=bootstrap_config_path,
                           migrate_from=settings_path)
-    ctx = AppContext(store)
+    ctx = AppContext(store, outages=TrackerOutages(db.collection("tracker_outages")))
     history = MonitorHistory(db.collection("monitor"), migrate_from=monitor_path)
     library = MovieLibrary(db.collection("movies"), migrate_from=library_path)
     series_library = SeriesLibrary(db.collection("series"), migrate_from=series_path)
