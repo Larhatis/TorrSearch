@@ -21,10 +21,17 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.13.3)
+## 2. État actuel (v0.13.4)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.13.4 — même famille que v0.13.2, côté Transmission : `_transmission_series_episodes`
+  avalait l'erreur de listage et rendait un ensemble vide, donc un épisode en cours de
+  téléchargement (absent de Jellyfin et de l'historique récent) passait pour manquant.
+  `_list_torrents_or_none` distingue « injoignable » (`None`) de « vide » ; le cycle des séries
+  liste Transmission une fois par cycle (avant : une fois par série) et n'envoie rien s'il ne
+  répond pas ; une recherche libre de série est reportée au cycle suivant. Les films le
+  faisaient déjà (`listing_failed`).
 - v0.13.3 — correctifs d'un audit du dépôt (#54) : un invité ne peut plus surveiller une œuvre
   (route `/discover/library/add` retirée) ; seul l'admin supprime des fichiers, par infohash
   (`/downloads/{info_hash}/delete`, les ids Transmission changent au redémarrage) ;
@@ -308,7 +315,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **974 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **976 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
