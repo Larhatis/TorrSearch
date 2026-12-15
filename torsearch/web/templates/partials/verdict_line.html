@@ -1,0 +1,16 @@
+{# Last pass of a watched work: expects `v` (Verdict or none). #}
+{% if v and v.blocked %}
+<p class="mt-1 text-[11px] text-amber-300 flex items-center gap-1">
+  <i class="ti ti-clock-pause"></i> Reporte : {{ v.blocked_label }}
+</p>
+{% endif %}
+{% if v and v.at %}
+<p class="mt-1 text-[11px] leading-snug text-slate-400" title="{{ v.at.strftime('%d/%m/%Y %H:%M') }}">
+  <i class="ti ti-radar text-sky-400"></i> {{ v.at | ago | capitalize }} : {{ v.summary }}
+</p>
+{% if v.top_reasons %}
+<p class="mt-0.5 text-[10px] leading-snug text-slate-500">
+  {% for label, n in v.top_reasons %}{{ n }} {{ label }}{% if not loop.last %} · {% endif %}{% endfor %}
+</p>
+{% endif %}
+{% endif %}

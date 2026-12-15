@@ -1,0 +1,17 @@
+{# "Derniere recherche" section of a detail page: expects `v` (Verdict or none). #}
+{% if v %}
+<div class="mt-6 pt-5 border-t border-slate-800">
+  <h2 class="text-base font-semibold text-slate-200">Derniere recherche</h2>
+  {% include "partials/verdict_line.html" %}
+  {% if v.refused %}
+  <ul class="mt-3 divide-y divide-slate-800 rounded-lg border border-slate-800">
+    {% for title, label in v.refused %}
+    <li class="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
+      <span class="min-w-0 truncate font-mono text-slate-300" title="{{ title }}">{{ title }}</span>
+      <span class="shrink-0 text-amber-300">{{ label }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endif %}
