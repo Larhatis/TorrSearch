@@ -21,10 +21,18 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.14.0)
+## 2. État actuel (v0.14.1)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.14.1 — constaté en production : *MobLand* S02E08 récupéré en anglais seul. Le nom de la
+  release n'indiquait aucune langue, et une langue inconnue était acceptée en dernier choix ;
+  l'épisode étant acquis, rien ne le remplaçait quand la VF sortait. `evaluate_release` refuse
+  désormais `language == "unknown"` (motif `unknown_language`) : films, séries et PROPER/REPACK
+  attendent une release étiquetée. Recherche manuelle et recherches libres inchangées. Le parseur
+  lit aussi `VFI`, `VF2` et `FR` (majuscules, hors `SUB.FR`/`FR.SUBS`) : un marqueur français non
+  reconnu fait maintenant refuser la release. Dans les tests, les noms de releases fictifs doivent
+  donc porter une langue.
 - v0.14.0 — alerte « tracker injoignable » (constaté : un tracker en échec DNS plusieurs jours,
   visible seulement dans le panneau d'état). `search/outages.py` : `TrackerOutages` retient,
   par tracker, le début de la panne en cours (premier échec sans aucun succès depuis) ;
@@ -324,7 +332,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **987 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **991 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 

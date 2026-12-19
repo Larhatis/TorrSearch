@@ -114,3 +114,17 @@ def test_hdr10plus_spelled_out_and_ten_bits():
     rel = parse_release("Film.2024.MULTI.VFF.2160p.4KLight.DV.HDR10Plus.AC3.5.1.H265-Slay3R")
     assert rel.hdr == ("DV", "HDR10+")
     assert parse_release("Show.S01E01.1080p.WEBrip.10.bits.x265-TyHD").bit_depth == 10
+
+
+def test_french_markers_seen_on_trackers():
+    assert parse_release("La.Technique.Du.Chinois.2005.VFI.1080p.WEBRip.AV1-Notag").language == "vff"
+    assert parse_release("Show.S01E01.VF2.1080p.WEB.H265-GRP").language == "vff"
+    assert parse_release("The.Dog.Stars.2026.1080p.FR.EN.X264.AC3-mHDgz").language == "vf"
+    assert parse_release("Intouchables (2011) FR [1080p] BluRay x264-PopHD").language == "vf"
+
+
+def test_french_subtitles_are_not_french_audio():
+    assert parse_release("Show.S01E01.VOST.FR.1080p.WEB").language == "vostfr"
+    for name in ("Show.S01E01.1080p.WEB.SUB.FR-GRP", "Show.S01E01.1080p.WEB.FR.SUBS-GRP",
+                 "Show.S01E01.1080p.WEB.ST.FR-GRP"):
+        assert parse_release(name).language == "unknown"

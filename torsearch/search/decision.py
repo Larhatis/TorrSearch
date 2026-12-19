@@ -128,6 +128,10 @@ def evaluate_release(
             parsed=parsed,
         )
 
+    # No language in the name almost always means English only: wait for a tagged release.
+    if parsed.language == "unknown":
+        return ReleaseEvaluation(acceptable=False, rejection_reason="unknown_language", parsed=parsed)
+
     lang_tier = _get_lang_tier(parsed.language)
 
     if qualities:

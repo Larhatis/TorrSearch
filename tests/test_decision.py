@@ -49,6 +49,22 @@ def test_evaluate_release_rejects_vo_without_subs():
     assert "unsupported_language" in decision.rejection_reason
 
 
+def test_evaluate_release_rejects_unknown_language():
+    # Seen in production: an English-only episode whose name gives no language.
+    res = _make_result("MobLand.S02E08.We.Dont.Talk.Anymore.1080p.AMZN.WEB-DL.DDP5.1.H.264-RAWR")
+    decision = evaluate_release(res, target_title="MobLand", is_series=True)
+    assert decision.acceptable is False
+    assert decision.rejection_reason == "unknown_language"
+
+
+def test_series_waits_for_a_french_release():
+    untagged = _ep_result("MobLand.S02E08.1080p.WEB-DL.H.264-RAWR", 3_000_000_000)
+    french = _ep_result("MobLand.S02E08.MULTi.VFF.1080p.WEB.H265-GL0P", 1_000_000_000)
+    wanted = {"target_title": "MobLand", "missing_episodes": {"S02E08"}, "qualities": ["1080p"]}
+    assert select_series_releases([untagged], **wanted) == []
+    assert [r.title for r, _ in select_series_releases([untagged, french], **wanted)] == [french.title]
+
+
 def test_select_best_movie_language_hierarchy():
     # MULTI/VFF beats VF beats VOSTFR even if VF or VOSTFR has more seeders
     vostfr = _make_result("Inception.2010.VOSTFR.1080p.BluRay", seeders=100)
@@ -139,7 +155,7 @@ def test_select_series_releases_drops_singles_made_redundant_by_a_pack():
     # Singles exist only for E01, E02, E04 (better language), the pack is needed for the rest.
     missing = {f"S01E0{i}" for i in range(1, 7)}
     singles = [_ep_result(f"MobLand.S01E0{i}.MULTi.2160p.WEB-FW", 3_000_000_000) for i in (1, 2, 4)]
-    pack = _ep_result("MobLand.S01.2160p.WEB.x265-BATGirl", 8_000_000_000)
+    pack = _ep_result("MobLand.S01.VOSTFR.2160p.WEB.x265-BATGirl", 8_000_000_000)
 
     picks = select_series_releases(
         singles + [pack], target_title="MobLand", missing_episodes=missing, qualities=["2160p"],
