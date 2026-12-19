@@ -37,10 +37,12 @@ _CLEAN_SOURCES = [
 
 _LANGUAGE_PATTERNS = [
     ("multi", re.compile(r"\b(multi(?:lang)?)\b", re.IGNORECASE)),
-    ("vff", re.compile(r"\b(truefrench|vff)\b", re.IGNORECASE)),
+    ("vff", re.compile(r"\b(truefrench|vff|vfi|vf2)\b", re.IGNORECASE)),
     ("vfq", re.compile(r"\b(vfq)\b", re.IGNORECASE)),
     ("vf", re.compile(r"\b(french|vf|vof)\b", re.IGNORECASE)),
     ("vostfr", re.compile(r"\b(vost(?:[ ._-]?fr)?|subfrench)\b", re.IGNORECASE)),
+    # A bare "FR" (uppercase only), unless it describes subtitles ("SUB.FR", "FR.SUBS").
+    ("vf", re.compile(r"(?<!SUB[ ._-])(?<!SUBS[ ._-])(?<!ST[ ._-])\bFR\b(?![ ._-]*(?i:subs?)\b)")),
     ("vo", re.compile(r"\b(english|eng|vo)\b", re.IGNORECASE)),
 ]
 
