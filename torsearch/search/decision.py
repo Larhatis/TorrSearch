@@ -288,6 +288,60 @@ def select_series_releases(
     return _drop_redundant(picks, evaluations, missing_episodes, have_episodes)
 
 
+def explain_rejections(
+    results: list[SearchResult],
+    *,
+    target_title: str,
+    target_original_title: str | None = None,
+    target_year: str | int | None = None,
+    is_series: bool = False,
+    qualities: list[str] | None = None,
+    min_seeders: int = 1,
+    blacklist: Any = None,
+    max_size: int | None = None,
+    rules: ReleaseRules | None = None,
+    missing_episodes: set[str] | None = None,
+    have_episodes: set[str] | None = None,
+    max_episode_size: int | None = None,
+) -> list[tuple[SearchResult, str]]:
+    """Why each result is not a candidate, as ``(result, code)``; candidates are left out.
+
+    Replays the checks of ``select_best_movie_release`` / ``select_series_releases`` (give
+    it the same criteria) without choosing anything: explaining never changes a pick.
+    """
+    have = set(have_episodes or ())
+    known = set(missing_episodes or ()) | have
+    season_tags = {k for k in have if len(k) == 3 and k.startswith("S") and k[1:].isdigit()}
+    rejections: list[tuple[SearchResult, str]] = []
+    for r in results:
+        ev = evaluate_release(
+            r, target_title=target_title, target_original_title=target_original_title,
+            target_year=target_year, is_series=is_series, qualities=qualities, min_seeders=min_seeders,
+            blacklist=blacklist, max_size=max_size, rules=rules,
+        )
+        if not ev.acceptable:
+            rejections.append((r, ev.rejection_reason))
+            continue
+        if not is_series:
+            continue
+        episodes = ev.parsed.episodes if ev.parsed else set()
+        if not episodes:
+            rejections.append((r, "not_episode"))
+            continue
+        per_episode = r.size / _episode_count(episodes, known, aired_known=missing_episodes is not None)
+        if max_episode_size and per_episode > max_episode_size:
+            rejections.append((r, "too_large_episode"))
+            continue
+        if missing_episodes is not None:
+            covered = covered_episodes(episodes, set(missing_episodes))
+        else:
+            raw = {ep for ep in episodes if "E" in ep} - have
+            covered = {ep for ep in raw if not any(ep.startswith(st + "E") for st in season_tags)}
+        if not covered:
+            rejections.append((r, "already_have"))
+    return rejections
+
+
 _DEFAULT_SEASON_LENGTH = 10
 
 

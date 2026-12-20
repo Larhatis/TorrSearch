@@ -63,6 +63,11 @@
     </div>
   </div>
 
+  {% if series.in_library %}
+  {% set v = verdicts.get('tv:' ~ series.tmdb_id) if verdicts else none %}
+  {% include "partials/last_search.html" %}
+  {% endif %}
+
   <div class="mt-6 pt-5 border-t border-slate-800">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
       <div>

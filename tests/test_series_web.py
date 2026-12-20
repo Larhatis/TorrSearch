@@ -245,3 +245,21 @@ def test_series_add_badge_keeps_card_id_and_escapes_message(tmp_path):
     assert 'id="media-action-tv-1399"' in resp.text
     assert "En surveillance" in resp.text and "Serie suivie." in resp.text
     assert "<i>GoT</i>" not in resp.text
+
+
+def test_series_detail_lists_the_refused_releases(tmp_path):
+    from torsearch.models import Category, SearchResult
+    from torsearch.monitor.verdicts import SearchVerdicts
+
+    verdicts = SearchVerdicts()
+    pack = SearchResult(title="Game.of.Thrones.S01.2160p.REMUX", size=1, seeders=9, leechers=0, source="trk",
+                        category=Category.TV, download_url="magnet:?xt=urn:btih:a")
+    verdicts.record("tv:1399", datetime.now(UTC), results=1, rejections=[(pack, "too_large_episode")],
+                    chosen=[], sent=[])
+    series = SeriesLibrary(tmp_path / "series.json")
+    series.add(WantedSeries(tmdb_id=1399, title="Game of Thrones", year="2011", added_at=NOW))
+    client = TestClient(create_app(FakeCtx(), library=MovieLibrary(tmp_path / "lib.json"), series_library=series,
+                                   verdicts=verdicts))
+    html = client.get("/series/1399/detail", headers={"HX-Request": "true"}).text
+    assert "Derniere recherche" in html
+    assert "Game.of.Thrones.S01.2160p.REMUX" in html and "trop gros par episode" in html

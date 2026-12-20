@@ -73,6 +73,11 @@
   </div>
 </div>
 
+{% if movie.in_library and movie.status != 'grabbed' %}
+{% set v = verdicts.get('movie:' ~ movie.tmdb_id) if verdicts else none %}
+{% include "partials/last_search.html" %}
+{% endif %}
+
 <div class="mt-6 pt-5 border-t border-slate-800">
   <div class="flex items-center justify-between mb-3">
     <h2 class="text-base font-semibold text-slate-200">Recherche rapide par qualite</h2>

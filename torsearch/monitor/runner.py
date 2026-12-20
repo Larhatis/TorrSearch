@@ -20,11 +20,13 @@ from torsearch.monitor.schedule import (
     series_signature,
 )
 from torsearch.monitor.stalled import DailyNotice, PurgeBreaker, handle_stalled_torrents
+from torsearch.monitor.verdicts import SearchVerdicts
 from torsearch.notifications.notifier import Notifier
 from torsearch.redact import redact
 from torsearch.search.decision import (
     ReleaseRules,
     evaluate_release,
+    explain_rejections,
     replacement_reason,
     select_best_movie_release,
     select_series_releases,
@@ -392,18 +394,21 @@ def _movie_needs_grab(movie, jellyfin, owned_map, now, window) -> bool:
 
 
 async def _grab_movie(config, movie, pick, transmission, library, history, notifier, created,
-                      grabs=None, budget: DiskBudget | None = None) -> None:
+                      grabs=None, budget: DiskBudget | None = None,
+                      verdicts: SearchVerdicts | None = None) -> bool:
     download_dir = build_movie_download_dir(
         config.paths.for_category(Category.MOVIES), movie.title, movie.year, movie.tmdb_id,
     )
     budget = budget or DiskBudget(transmission, config)
     if not await _room_for(budget, pick, download_dir):
-        return
+        if verdicts is not None:
+            verdicts.block(f"movie:{movie.tmdb_id}", "disk", datetime.now(UTC))
+        return False
     try:
         added = await transmission.add(pick.download_url, download_dir=download_dir)
     except Exception as exc:
         logger.warning("Movie grab '%s' failed: %s", movie.title, exc)
-        return
+        return False
     budget.reserve(download_dir, pick.size)
     _remember(grabs, added, pick, f"movie:{movie.tmdb_id}")
     now = datetime.now(UTC)
@@ -419,6 +424,7 @@ async def _grab_movie(config, movie, pick, transmission, library, history, notif
             await notifier.notify(config.notifications, record)
         except Exception as exc:
             logger.warning("Movie notif '%s' failed: %s", movie.title, exc)
+    return True
 
 
 def _torrent_matches_movie(name: str, movie) -> bool:
@@ -459,7 +465,8 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                           notifier=None, jellyfin=None, blacklist=None,
                           feed: list[SearchResult] | None = None, schedule: SearchSchedule | None = None,
                           force: bool = False, fallback: frozenset[str] = frozenset(),
-                          grabs=None, budget: DiskBudget | None = None) -> list[MonitorRecord]:
+                          grabs=None, budget: DiskBudget | None = None,
+                          verdicts: SearchVerdicts | None = None) -> list[MonitorRecord]:
     if not config.monitor.enabled or library is None:
         return []
     budget = budget or DiskBudget(transmission, config)
@@ -523,21 +530,22 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 all_results += await _search_all(search_service, queries, Category.MOVIES, only=fallback)
 
         if needs:
-            pick = select_best_movie_release(
-                all_results,
-                target_title=movie.title,
-                target_original_title=movie.original_title,
-                target_year=movie.year,
-                qualities=profile.qualities,
-                min_seeders=profile.min_seeders,
-                blacklist=blacklist,
-                max_size=profile.max_movie_size,
-                rules=ReleaseRules.from_profile(profile),
-            )
-            if pick is not None:
-                await _grab_movie(config, movie, pick, transmission, library, history, notifier, created, grabs,
-                                  budget)
-            elif searched:
+            if verdicts is not None:
+                verdicts.unblock(key)  # handled again: an old postponement no longer holds
+            criteria = {
+                "target_title": movie.title, "target_original_title": movie.original_title,
+                "target_year": movie.year, "qualities": profile.qualities, "min_seeders": profile.min_seeders,
+                "blacklist": blacklist, "max_size": profile.max_movie_size,
+                "rules": ReleaseRules.from_profile(profile),
+            }
+            pick = select_best_movie_release(all_results, **criteria)
+            sent = pick is not None and await _grab_movie(config, movie, pick, transmission, library, history,
+                                                          notifier, created, grabs, budget, verdicts)
+            if verdicts is not None and (searched or sent):
+                verdicts.record(key, now, len(all_results), explain_rejections(all_results, **criteria),
+                                chosen=[pick.title] if pick else [], sent=[pick.title] if pick and sent else [],
+                                targeted=searched)
+            if pick is None and searched:
                 cap = profile.max_movie_size
                 too_big = sum(1 for r in all_results if cap and r.size > cap)
                 logger.info("Film %s : %d resultat(s), aucun acceptable%s", queries[0], len(all_results),
@@ -667,7 +675,8 @@ async def run_series_cycle(config, series_library, search_service, transmission,
                            notifier=None, jellyfin=None, tmdb=None, blacklist=None,
                            feed: list[SearchResult] | None = None, schedule: SearchSchedule | None = None,
                            force: bool = False, fallback: frozenset[str] = frozenset(),
-                           grabs=None, budget: DiskBudget | None = None) -> list[MonitorRecord]:
+                           grabs=None, budget: DiskBudget | None = None,
+                           verdicts: SearchVerdicts | None = None) -> list[MonitorRecord]:
     if not config.monitor.enabled or series_library is None:
         return []
     budget = budget or DiskBudget(transmission, config)
@@ -678,11 +687,13 @@ async def run_series_cycle(config, series_library, search_service, transmission,
     if owned_map is None:
         # Unknown is not "absent": an owned season would be sent a second time.
         logger.warning("Jellyfin injoignable : series reportees au prochain cycle")
+        _block_all(verdicts, series_library, "jellyfin")
         return created
     # Listed once per cycle; unknown is not "nothing downloading" either.
     torrents = await _list_torrents_or_none(transmission)
     if torrents is None:
         logger.warning("Transmission injoignable : series reportees au prochain cycle")
+        _block_all(verdicts, series_library, "transmission")
         return created
     records = history.records()
     now = datetime.now(UTC)
@@ -693,9 +704,14 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         have = await _series_have(
             series, jellyfin, owned_map, records, now, window, torrents=torrents,
         )
+        key = f"tv:{series.tmdb_id}"
         if have is None:
             logger.warning("Jellyfin injoignable pour %s : serie reportee au prochain cycle", series.title)
+            if verdicts is not None:
+                verdicts.block(key, "jellyfin", now)
             continue
+        if verdicts is not None:
+            verdicts.unblock(key)  # handled again: an old postponement no longer holds
         air_dates = await _series_air_dates(series, tmdb)
         aired = set(air_dates)
         if aired:
@@ -712,9 +728,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             if orig_q != queries[0]:
                 queries.append(orig_q)
 
-        key, sig = f"tv:{series.tmdb_id}", series_signature(series)
+        sig = series_signature(series)
         interval = series_interval([air_dates.get(ep) for ep in remaining or ()], date.today())
-        if not complete and _targeted_due(schedule, key, interval, now, feed, force, sig):
+        searched = not complete and _targeted_due(schedule, key, interval, now, feed, force, sig)
+        if searched:
             logger.info("Recherche ciblee : serie %s", series.title)
             all_results = await _search_all(search_service, queries, Category.TV)
             _mark_searched(schedule, key, now, sig, search_service)
@@ -726,33 +743,39 @@ async def run_series_cycle(config, series_library, search_service, transmission,
 
         folder = _folder_once(series, base_tv_dir, jellyfin, transmission)
         newly: list[str] = []
-        if not complete:
+        if complete:
+            if verdicts is not None:
+                verdicts.forget(key)  # nothing missing: nothing to explain
+        else:
             missing = set(remaining) if remaining is not None else None
-            picks = select_series_releases(
-                all_results,
-                target_title=series.title,
-                target_original_title=series.original_title,
-                missing_episodes=missing,
-                have_episodes=have,
-                qualities=profile.qualities,
-                min_seeders=profile.min_seeders,
-                blacklist=blacklist,
-                max_episode_size=profile.max_episode_size,
-                rules=ReleaseRules.from_profile(profile),
-            )
+            criteria = {
+                "target_title": series.title, "target_original_title": series.original_title,
+                "missing_episodes": missing, "have_episodes": have, "qualities": profile.qualities,
+                "min_seeders": profile.min_seeders, "blacklist": blacklist,
+                "max_episode_size": profile.max_episode_size, "rules": ReleaseRules.from_profile(profile),
+            }
+            picks = select_series_releases(all_results, **criteria)
+            rejections = explain_rejections(all_results, is_series=True, **criteria) if verdicts else []
+            chosen: list[str] = []
+            sent: list[str] = []
             for r, covered in picks:
                 if remaining is not None and not (covered & remaining):
                     continue
+                chosen.append(r.title)
                 choice = await folder()
                 if not await _grab_series_release(config, series, r, covered, transmission,
                                                   history, notifier, created, grabs, budget,
-                                                  choice.path if choice else None):
+                                                  choice.path if choice else None, verdicts):
                     continue
+                sent.append(r.title)
                 remember_folder(series_library, series, choice)
                 if remaining is not None:
                     remaining -= covered
                 have |= covered
                 newly.extend(covered)
+            if verdicts is not None and (searched or sent):
+                verdicts.record(key, now, len(all_results), rejections, chosen=chosen, sent=sent,
+                                targeted=searched)
 
         replacements = select_series_replacements(
             all_results,
@@ -781,6 +804,13 @@ async def run_series_cycle(config, series_library, search_service, transmission,
     return created
 
 
+def _block_all(verdicts: SearchVerdicts | None, series_library, reason: str) -> None:
+    if verdicts is not None:
+        now = datetime.now(UTC)
+        for series in series_library.list():
+            verdicts.block(f"tv:{series.tmdb_id}", reason, now)
+
+
 def _folder_once(series, base_tv_dir, jellyfin, transmission):
     """The series folder choice, looked up only when a release is about to be sent (then cached)."""
     chosen: list = []
@@ -795,7 +825,8 @@ def _folder_once(series, base_tv_dir, jellyfin, transmission):
 
 async def _grab_series_release(config, series, r: SearchResult, covered: set[str], transmission,
                                history, notifier, created: list[MonitorRecord], grabs=None,
-                               budget: DiskBudget | None = None, series_dir: str | None = None) -> bool:
+                               budget: DiskBudget | None = None, series_dir: str | None = None,
+                               verdicts: SearchVerdicts | None = None) -> bool:
     download_dir = build_tv_download_dir(
         base_dir=config.paths.for_category(Category.TV),
         series_title=series.title,
@@ -805,6 +836,8 @@ async def _grab_series_release(config, series, r: SearchResult, covered: set[str
     )
     budget = budget or DiskBudget(transmission, config)
     if not await _room_for(budget, r, download_dir):
+        if verdicts is not None:
+            verdicts.block(f"tv:{series.tmdb_id}", "disk", datetime.now(UTC))
         return False
     try:
         added = await transmission.add(r.download_url, download_dir=download_dir)
@@ -888,7 +921,8 @@ def _outage_age(age: timedelta) -> str:
 
 class MonitorRunner:
     def __init__(self, ctx, history, notifier=None, library=None, series_library=None, blacklist=None,
-                 schedule: SearchSchedule | None = None, requests_store=None, grabs=None):
+                 schedule: SearchSchedule | None = None, requests_store=None, grabs=None,
+                 verdicts: SearchVerdicts | None = None):
         self._ctx = ctx
         self._history = history
         self._notifier = notifier or Notifier()
@@ -898,6 +932,7 @@ class MonitorRunner:
         self._schedule = schedule if schedule is not None else SearchSchedule()
         self._requests = requests_store
         self._grabs = grabs
+        self._verdicts = verdicts
         self._purge_notice = DailyNotice()  # "purge suspended" told at most once a day
         self._purge_breaker = PurgeBreaker()  # stays off from one cycle to the next
         self._disk_notice = DailyNotice()  # "disk nearly full" told at most once a day
@@ -970,7 +1005,7 @@ class MonitorRunner:
                 jellyfin=getattr(self._ctx, "jellyfin", None),
                 blacklist=self._blacklist,
                 feed=feed, schedule=self._schedule, force=force, fallback=fallback, grabs=self._grabs,
-                budget=budget,
+                budget=budget, verdicts=self._verdicts,
             ))
             records.extend(await run_series_cycle(
                 self._ctx.config, self._series_library, self._ctx.search_service,
@@ -979,7 +1014,7 @@ class MonitorRunner:
                 tmdb=getattr(self._ctx, "tmdb", None),
                 blacklist=self._blacklist,
                 feed=feed, schedule=self._schedule, force=force, fallback=fallback, grabs=self._grabs,
-                budget=budget,
+                budget=budget, verdicts=self._verdicts,
             ))
             for record in records:
                 logger.info("Envoye a Transmission : %s (%s)", record.title, record.search)
