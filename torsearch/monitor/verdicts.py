@@ -23,6 +23,7 @@ REASON_LABELS = {
     "vostfr_refused": "VOSTFR refuse",
     "title_mismatch": "autre titre",
     "unsupported_language:vo": "VO seule",
+    "unknown_language": "langue non indiquee",
     "not_episode": "pas un episode",
     "already_have": "episodes deja la",
 }

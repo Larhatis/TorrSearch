@@ -42,6 +42,7 @@ def test_reason_labels():
     assert reason_label("banned_source:cam") == "source CAM"
     assert reason_label("title_mismatch") == "autre titre"
     assert reason_label("already_have") == "episodes deja la"
+    assert reason_label("unknown_language") == "langue non indiquee"
     assert reason_label("something_new") == "something_new"  # unknown code: shown as is
 
 
