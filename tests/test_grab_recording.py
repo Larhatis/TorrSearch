@@ -51,7 +51,7 @@ class FakeTransmission:
 async def test_run_cycle_records_auto_grab_with_transmission_hash(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
     tr = FakeTransmission(AddedTorrent(id=1, info_hash="tthash"))
-    await run_cycle(ON, FakeSearch([_r("Best.2024.1080p", infohash="X")]), tr,
+    await run_cycle(ON, FakeSearch([_r("Best.2024.MULTi.1080p", infohash="X")]), tr,
                     MonitorHistory(tmp_path / "m.json"), grabs=g)
     record = g.get("tthash")
     assert record.origin == "auto"
@@ -60,7 +60,7 @@ async def test_run_cycle_records_auto_grab_with_transmission_hash(tmp_path):
 
 async def test_run_cycle_falls_back_to_tracker_hash(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
-    await run_cycle(ON, FakeSearch([_r("Best.2024.1080p", infohash="X")]), FakeTransmission(1),
+    await run_cycle(ON, FakeSearch([_r("Best.2024.MULTi.1080p", infohash="X")]), FakeTransmission(1),
                     MonitorHistory(tmp_path / "m.json"), grabs=g)
     assert g.is_auto("x")
 
@@ -68,7 +68,7 @@ async def test_run_cycle_falls_back_to_tracker_hash(tmp_path):
 async def test_grab_without_any_hash_records_nothing(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
     tr = FakeTransmission(AddedTorrent(id=1, info_hash=""))
-    await run_cycle(ON, FakeSearch([_r("Best.2024.1080p")]), tr, MonitorHistory(tmp_path / "m.json"), grabs=g)
+    await run_cycle(ON, FakeSearch([_r("Best.2024.MULTi.1080p")]), tr, MonitorHistory(tmp_path / "m.json"), grabs=g)
     assert tr.added  # the grab itself happened
     assert g._c.count() == 0
 
@@ -78,8 +78,8 @@ async def test_history_keeps_tracker_infohash(tmp_path):
     # (infohash or download_url, computed the same way on tracker results).
     history = MonitorHistory(tmp_path / "m.json")
     tr = FakeTransmission(AddedTorrent(id=1, info_hash="tthash"))
-    await run_cycle(ON, FakeSearch([_r("Best.2024.1080p")]), tr, history, grabs=GrabRegistry(tmp_path / "g.db"))
-    assert history.seen_keys("s") == {"magnet:?xt=urn:btih:Best.2024.1080p"}
+    await run_cycle(ON, FakeSearch([_r("Best.2024.MULTi.1080p")]), tr, history, grabs=GrabRegistry(tmp_path / "g.db"))
+    assert history.seen_keys("s") == {"magnet:?xt=urn:btih:Best.2024.MULTi.1080p"}
 
 
 async def test_movie_grab_is_recorded_auto(tmp_path):
@@ -87,7 +87,7 @@ async def test_movie_grab_is_recorded_auto(tmp_path):
     lib = MovieLibrary(tmp_path / "lib.json")
     lib.add(WantedMovie(tmdb_id=1, title="Dune", year="2024", added_at=NOW))
     tr = FakeTransmission(AddedTorrent(id=1, info_hash="mh"))
-    await run_movie_cycle(ON, lib, FakeSearch([_r("Dune.2024.1080p", infohash="X")]), tr,
+    await run_movie_cycle(ON, lib, FakeSearch([_r("Dune.2024.MULTi.1080p", infohash="X")]), tr,
                           MonitorHistory(tmp_path / "m.json"), grabs=g)
     assert g.get("mh").origin == "auto"
     assert g.get("mh").target == "movie:1"
@@ -98,7 +98,7 @@ async def test_series_grab_is_recorded_auto(tmp_path):
     lib = SeriesLibrary(tmp_path / "series.json")
     lib.add(WantedSeries(tmdb_id=7, title="Show", year="2024", added_at=NOW))
     tr = FakeTransmission(AddedTorrent(id=1, info_hash="sh"))
-    await run_series_cycle(ON, lib, FakeSearch([_r("Show.S01E01.1080p", infohash="A")]), tr,
+    await run_series_cycle(ON, lib, FakeSearch([_r("Show.S01E01.MULTi.1080p", infohash="A")]), tr,
                            MonitorHistory(tmp_path / "m.json"), grabs=g)
     assert g.get("sh").origin == "auto"
     assert g.get("sh").target == "tv:7"
@@ -109,7 +109,7 @@ async def test_monitor_runner_passes_the_registry_to_the_cycles(tmp_path):
 
     class Ctx:
         config = ON
-        search_service = FakeSearch([_r("Best.2024.1080p", infohash="X")])
+        search_service = FakeSearch([_r("Best.2024.MULTi.1080p", infohash="X")])
         transmission = FakeTransmission(AddedTorrent(id=1, info_hash="rh"))
 
     await MonitorRunner(Ctx(), MonitorHistory(tmp_path / "m.json"), grabs=g).run_once()
@@ -127,10 +127,10 @@ def test_manual_download_is_recorded_manual(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
     client = TestClient(create_app(Ctx(), grabs=g))
     resp = client.post("/download", data={"download_url": "magnet:?x", "category": "movies",
-                                          "title": "Some.Film.2020.1080p"})
+                                          "title": "Some.Film.2020.MULTi.1080p"})
     assert "Ajoute a Transmission" in resp.text
     assert g.get("mm").origin == "manual"
-    assert g.get("mm").title == "Some.Film.2020.1080p"
+    assert g.get("mm").title == "Some.Film.2020.MULTi.1080p"
 
 
 class _ManualCtx:
@@ -146,7 +146,7 @@ def test_manual_download_falls_back_to_the_tracker_hash(tmp_path):
     # Transmission gave no hash (old fake, odd daemon): the cached result's one still marks it manual.
     g = GrabRegistry(tmp_path / "g.db")
     app = create_app(_ManualCtx(AddedTorrent(id=7)), grabs=g)
-    rid = app.state.result_cache.put(_r("Some.Film.2020.1080p", infohash="TRACKERHASH"))
+    rid = app.state.result_cache.put(_r("Some.Film.2020.MULTi.1080p", infohash="TRACKERHASH"))
     resp = TestClient(app).post("/download", data={"result_id": rid})
     assert "Ajoute a Transmission" in resp.text
     assert g.get("trackerhash").origin == "manual"
@@ -159,7 +159,7 @@ def test_registry_failure_after_a_manual_add_still_says_added(tmp_path):
 
     ctx = _ManualCtx(AddedTorrent(id=7, info_hash="mm"))
     client = TestClient(create_app(ctx, grabs=BrokenRegistry()), raise_server_exceptions=False)
-    resp = client.post("/download", data={"download_url": "magnet:?x", "title": "Some.Film.2020.1080p"})
+    resp = client.post("/download", data={"download_url": "magnet:?x", "title": "Some.Film.2020.MULTi.1080p"})
     assert resp.status_code == 200
     assert "Ajoute a Transmission (#7)" in resp.text
     assert ctx.transmission.added == ["magnet:?x"]

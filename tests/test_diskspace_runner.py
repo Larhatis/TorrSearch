@@ -69,7 +69,7 @@ def _series(tmp_path):
 async def test_movie_not_sent_when_disk_nearly_full(tmp_path):
     lib, history = _movies(tmp_path), MonitorHistory(tmp_path / "m.json")
     tr = SpaceTransmission(free=55 * GB)  # 55 - 10 < 50
-    created = await run_movie_cycle(_cfg(), lib, Search([_r("Dune.2024.1080p")]), tr, history)
+    created = await run_movie_cycle(_cfg(), lib, Search([_r("Dune.2024.MULTi.1080p")]), tr, history)
     assert created == [] and tr.added == []
     assert history.records() == []
     assert lib.wanted()  # still wanted: retried at its next search
@@ -79,14 +79,14 @@ async def test_movie_not_sent_when_disk_nearly_full(tmp_path):
 async def test_movie_sent_when_there_is_room(tmp_path):
     lib = _movies(tmp_path)
     tr = SpaceTransmission(free=600 * GB)
-    created = await run_movie_cycle(_cfg(), lib, Search([_r("Dune.2024.1080p")]), tr,
+    created = await run_movie_cycle(_cfg(), lib, Search([_r("Dune.2024.MULTi.1080p")]), tr,
                                     MonitorHistory(tmp_path / "m.json"))
     assert [r.kind for r in created] == ["grabbed"] and len(tr.added) == 1
 
 
 async def test_threshold_zero_sends_even_on_a_full_disk(tmp_path):
     tr = SpaceTransmission(free=1 * GB)
-    await run_movie_cycle(_cfg(min_free_gb=0), _movies(tmp_path), Search([_r("Dune.2024.1080p")]), tr,
+    await run_movie_cycle(_cfg(min_free_gb=0), _movies(tmp_path), Search([_r("Dune.2024.MULTi.1080p")]), tr,
                           MonitorHistory(tmp_path / "m.json"))
     assert len(tr.added) == 1
 
@@ -94,7 +94,7 @@ async def test_threshold_zero_sends_even_on_a_full_disk(tmp_path):
 async def test_episode_not_sent_nor_marked_when_disk_nearly_full(tmp_path):
     lib, history = _series(tmp_path), MonitorHistory(tmp_path / "m.json")
     tr = SpaceTransmission(free=55 * GB)
-    created = await run_series_cycle(_cfg(), lib, Search([_r("Show.S01E01.1080p")]), tr, history)
+    created = await run_series_cycle(_cfg(), lib, Search([_r("Show.S01E01.MULTi.1080p")]), tr, history)
     assert created == [] and tr.added == []
     assert lib.list()[0].grabbed == []
     assert history.records() == []
@@ -103,7 +103,7 @@ async def test_episode_not_sent_nor_marked_when_disk_nearly_full(tmp_path):
 async def test_free_search_not_sent_when_disk_nearly_full(tmp_path):
     history = MonitorHistory(tmp_path / "m.json")
     tr = SpaceTransmission(free=55 * GB)
-    created = await run_cycle(_cfg(), Search([_r("Some.Release.1080p", infohash="X")]), tr, history)
+    created = await run_cycle(_cfg(), Search([_r("Some.Release.MULTi.1080p", infohash="X")]), tr, history)
     assert created == [] and tr.added == []
     assert history.seen_keys("s") == set()  # not seen: tried again once there is room
 
@@ -177,7 +177,7 @@ async def test_series_does_not_send_more_than_the_disk_can_take(tmp_path):
     lib, history = _series(tmp_path), MonitorHistory(tmp_path / "m.json")
     tr = SpaceTransmission(free=120 * GB)
     await run_series_cycle(_cfg(), lib, Search([
-        _r("Show.S01E01.2160p.REMUX", size=40 * GB, infohash="A"),
-        _r("Show.S01E02.2160p.REMUX", size=40 * GB, infohash="B"),
+        _r("Show.S01E01.MULTi.2160p.REMUX", size=40 * GB, infohash="A"),
+        _r("Show.S01E02.MULTi.2160p.REMUX", size=40 * GB, infohash="B"),
     ]), tr, history)
     assert len(tr.added) == 1

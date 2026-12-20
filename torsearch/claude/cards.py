@@ -16,6 +16,7 @@ VERDICTS = {
     "title_mismatch": "ne correspond pas a l'oeuvre",
     "unsupported_quality": "qualite hors profil ({})",
     "unsupported_language": "VO sans francais",
+    "unknown_language": "langue non indiquee",
 }
 
 _GB = 1e9

@@ -39,6 +39,14 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
   « disque plein » tient jusqu'au prochain `record` sans refus de place ; série complète ⇒ `forget`. Affiché sur la carte Surveillance (`partials/verdict_line.html`) et
   dans les fiches (`partials/last_search.html`, section « Derniere recherche ») via le context
   processor `_monitor_context` ; filtre Jinja `ago`. `_grab_movie` renvoie un booléen.
+- v0.14.1 — constaté en production : *MobLand* S02E08 récupéré en anglais seul. Le nom de la
+  release n'indiquait aucune langue, et une langue inconnue était acceptée en dernier choix ;
+  l'épisode étant acquis, rien ne le remplaçait quand la VF sortait. `evaluate_release` refuse
+  désormais `language == "unknown"` (motif `unknown_language`) : films, séries et PROPER/REPACK
+  attendent une release étiquetée. Recherche manuelle et recherches libres inchangées. Le parseur
+  lit aussi `VFI`, `VF2` et `FR` (majuscules, hors `SUB.FR`/`FR.SUBS`) : un marqueur français non
+  reconnu fait maintenant refuser la release. Dans les tests, les noms de releases fictifs doivent
+  donc porter une langue.
 - v0.14.0 — alerte « tracker injoignable » (constaté : un tracker en échec DNS plusieurs jours,
   visible seulement dans le panneau d'état). `search/outages.py` : `TrackerOutages` retient,
   par tracker, le début de la panne en cours (premier échec sans aucun succès depuis) ;
