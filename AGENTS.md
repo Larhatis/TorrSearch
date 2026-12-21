@@ -21,10 +21,19 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.15.0)
+## 2. État actuel (v0.15.1)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.15.1 — finitions du chantier 15 : `SearchService.all_down()` (tous les trackers actifs en
+  panne d'après `TrackerOutages`) ⇒ une recherche ciblée vide note le report `trackers`
+  (« trackers injoignables », daté du début de la panne, levé par `record` dès qu'une recherche
+  ciblée obtient une réponse) ; « N envoyees, M en echec » (« reportee » si le disque est
+  plein) quand un envoi n'aboutit pas à côté d'un autre ; `unblock` oublie une œuvre jamais cherchée
+  (plus de section « Derniere recherche » vide) ; report daté (« il y a 3 h ») et masqué quand la
+  surveillance est coupée (`monitor_on` du context processor) ; `explain_rejections` n'est
+  calculé que si le passage est enregistré, sur une copie figée des épisodes acquis (sinon la
+  release tout juste envoyée expliquait les autres par « episodes deja la »).
 - Chantier 15 — « pourquoi rien n'est téléchargé » (v0.15.0, spec
   `docs/superpowers/specs/2026-12-15-chantier15-pourquoi-rien-design.md`) : une carte « En
   attente » disait toujours « Recherche active trackers ». `decision.explain_rejections` rejoue les
@@ -346,7 +355,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1022 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1034 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 

@@ -217,3 +217,50 @@ async def test_rss_send_does_not_count_the_whole_feed(tmp_path):
     v = verdicts.get("tv:1")
     assert v.sent == ["Show.S01E01.1080p.MULTi.WEB"]
     assert v.results == 1 and "autre titre" not in v.reasons
+
+
+class DownSearch(Search):
+    """Every tracker failed on this pass."""
+
+    def all_down(self):
+        return True
+
+
+async def test_movie_search_with_every_tracker_down_says_so(tmp_path):
+    verdicts = SearchVerdicts()
+    await run_movie_cycle(_cfg(), _movies(tmp_path), DownSearch([]), Transmission(),
+                          MonitorHistory(tmp_path / "m.json"), verdicts=verdicts)
+    v = verdicts.get("movie:1")
+    assert v.blocked == "trackers" and v.summary == "trackers injoignables"
+
+
+async def test_series_search_with_every_tracker_down_says_so(tmp_path):
+    verdicts = SearchVerdicts()
+    await run_series_cycle(_cfg(), _series(tmp_path), DownSearch([]), Transmission(),
+                           MonitorHistory(tmp_path / "m.json"), tmdb=Tmdb(("S01E01",)), verdicts=verdicts)
+    assert verdicts.get("tv:1").blocked == "trackers"
+
+
+async def test_rejections_explained_only_when_recorded(tmp_path, monkeypatch):
+    import torsearch.monitor.runner as runner
+    calls = []
+    real = runner.explain_rejections
+    monkeypatch.setattr(runner, "explain_rejections", lambda *a, **k: calls.append(1) or real(*a, **k))
+    lib = _series(tmp_path)
+    schedule = SearchSchedule()
+    verdicts = SearchVerdicts()
+    await run_series_cycle(_cfg(), lib, Search([]), Transmission(), MonitorHistory(tmp_path / "m.json"),
+                           tmdb=Tmdb(("S01E01",)), verdicts=verdicts, schedule=schedule)
+    assert len(calls) == 1  # targeted search: recorded
+    await run_series_cycle(_cfg(), lib, Search([]), Transmission(), MonitorHistory(tmp_path / "m.json"),
+                           tmdb=Tmdb(("S01E01",)), verdicts=verdicts, schedule=schedule,
+                           feed=[_r("Other.S01E01.1080p.MULTi.WEB", "Z")])
+    assert len(calls) == 1  # RSS pass with nothing sent: nothing recorded, nothing to explain
+
+
+async def test_series_explanation_sees_the_episodes_as_they_were_before_sending(tmp_path):
+    verdicts = SearchVerdicts()
+    results = [_r("Show.S01E01.1080p.MULTi.WEB", "A"), _r("Show.S01E01.2160p.MULTi.WEB", "B", seeders=1)]
+    v = await _series_cycle(tmp_path, results, verdicts, episodes=())  # no TMDB dates: "have" decides
+    assert len(v.sent) == 1
+    assert "episodes deja la" not in v.reasons  # the release just sent does not explain the other one

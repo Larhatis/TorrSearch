@@ -105,3 +105,38 @@ def test_forget_and_reload_from_the_database(tmp_path):
     assert again.get("movie:1").at == NOW
     again.forget("movie:1")
     assert SearchVerdicts(db.collection("search_verdicts")).get("movie:1") is None
+
+
+def test_summary_shows_failed_sends_next_to_the_sent_ones():
+    verdicts = SearchVerdicts()
+    verdicts.record("tv:1", NOW, results=5, rejections=[], chosen=["R1", "R2", "R3"], sent=["R1"])
+    assert verdicts.get("tv:1").summary == "5 resultats, 1 release envoyee, 2 en echec"
+
+
+def test_unblock_forgets_a_work_that_was_never_searched():
+    c = CountingCollection()
+    verdicts = SearchVerdicts(c)
+    verdicts.block("tv:1", "jellyfin", NOW)
+    verdicts.unblock("tv:1")
+    assert verdicts.get("tv:1") is None  # nothing left to explain: no empty section
+    assert "tv:1" not in c.data
+
+
+def test_trackers_down_keeps_its_start_until_a_search_answers():
+    verdicts = SearchVerdicts()
+    verdicts.record("movie:1", NOW, results=0, rejections=[], chosen=[], sent=[], trackers_down=True)
+    v = verdicts.get("movie:1")
+    assert v.summary == "trackers injoignables" and v.blocked_label == "trackers injoignables"
+    verdicts.unblock("movie:1")  # the next pass starts: the outage still holds
+    later = NOW + timedelta(hours=1)
+    verdicts.record("movie:1", later, results=0, rejections=[], chosen=[], sent=[], trackers_down=True)
+    assert verdicts.get("movie:1").blocked_at == NOW  # since the start of the outage
+    verdicts.record("movie:1", later, results=2, rejections=[], chosen=[], sent=[])
+    assert verdicts.get("movie:1").blocked is None
+
+
+def test_send_postponed_for_disk_space_is_not_a_failure():
+    verdicts = SearchVerdicts()
+    verdicts.block("tv:1", "disk", NOW)  # refused for disk space during this pass
+    verdicts.record("tv:1", NOW, results=5, rejections=[], chosen=["R1", "R2"], sent=["R1"])
+    assert verdicts.get("tv:1").summary == "5 resultats, 1 release envoyee, 1 reportee"

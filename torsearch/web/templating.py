@@ -32,7 +32,12 @@ def _auth_context(request):
 
 def _monitor_context(request):
     # Last pass per watched work (Surveillance cards, detail pages); None in apps built without it.
-    return {"verdicts": getattr(request.app.state, "verdicts", None)}
+    ctx = getattr(request.app.state, "ctx", None)
+    return {
+        "verdicts": getattr(request.app.state, "verdicts", None),
+        # A postponement only means something while the monitor runs.
+        "monitor_on": bool(ctx is not None and ctx.config.monitor.enabled),
+    }
 
 
 def ago(when: datetime, now: datetime | None = None) -> str:

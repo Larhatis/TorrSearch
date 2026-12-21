@@ -112,6 +112,12 @@ async def _search_all(search_service, queries: list[str], category: Category,
     return all_results
 
 
+def _trackers_down(search_service) -> bool:
+    """Every tracker failed: an empty search says nothing (fakes without ``all_down``: no)."""
+    all_down = getattr(search_service, "all_down", None)
+    return bool(all_down and all_down())
+
+
 def select_new(results, filters, seen):
     seen_lower = {k.lower() for k in seen}
     for result in apply(results, filters):
@@ -571,7 +577,8 @@ async def run_movie_cycle(config, library, search_service, transmission, history
             if verdicts is not None and (searched or sent):
                 verdicts.record(key, now, len(all_results), explain_rejections(all_results, **criteria),
                                 chosen=[pick.title] if pick else [], sent=[pick.title] if pick and sent else [],
-                                targeted=searched)
+                                targeted=searched,
+                                trackers_down=searched and not all_results and _trackers_down(search_service))
             if pick is None and searched:
                 cap = profile.max_movie_size
                 too_big = sum(1 for r in all_results if cap and r.size > cap)
@@ -788,12 +795,11 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             missing = set(remaining) if remaining is not None else None
             criteria = {
                 "target_title": series.title, "target_original_title": series.original_title,
-                "missing_episodes": missing, "have_episodes": have, "qualities": profile.qualities,
+                "missing_episodes": missing, "have_episodes": frozenset(have), "qualities": profile.qualities,
                 "min_seeders": profile.min_seeders, "blacklist": blacklist,
                 "max_episode_size": profile.max_episode_size, "rules": ReleaseRules.from_profile(profile),
             }
             picks = select_series_releases(all_results, **criteria)
-            rejections = explain_rejections(all_results, is_series=True, **criteria) if verdicts else []
             chosen: list[str] = []
             sent: list[str] = []
             for r, covered in picks:
@@ -812,8 +818,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
                 have |= covered
                 newly.extend(covered)
             if verdicts is not None and (searched or sent):
-                verdicts.record(key, now, len(all_results), rejections, chosen=chosen, sent=sent,
-                                targeted=searched)
+                verdicts.record(key, now, len(all_results),
+                                explain_rejections(all_results, is_series=True, **criteria),
+                                chosen=chosen, sent=sent, targeted=searched,
+                                trackers_down=searched and not all_results and _trackers_down(search_service))
 
         replacements = select_series_replacements(
             all_results,

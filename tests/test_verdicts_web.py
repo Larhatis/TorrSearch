@@ -43,6 +43,7 @@ def test_surveillance_card_explains_a_wanted_movie(tmp_path):
                     + [(_r(f"Dune.REMUX.{i}"), "too_large") for i in range(3)], chosen=[], sent=[])
     verdicts.block("movie:1", "disk", datetime.now(UTC))
     client, movies, _ = _client(tmp_path, verdicts)
+    _monitor_on(client)
     movies.add(WantedMovie(tmdb_id=1, title="Dune", year="2024", added_at=NOW))
     html = client.get("/surveillance").text
     assert "12 resultats, aucun retenu" in html
@@ -63,6 +64,7 @@ def test_surveillance_card_explains_a_series(tmp_path):
     verdicts = SearchVerdicts()
     verdicts.block("tv:7", "jellyfin", datetime.now(UTC))
     client, _, series = _client(tmp_path, verdicts)
+    _monitor_on(client)
     series.add(WantedSeries(tmdb_id=7, title="Show", year="2024", added_at=NOW))
     assert "Reporte : Jellyfin injoignable" in client.get("/surveillance").text
 
@@ -71,3 +73,27 @@ def test_surveillance_page_without_verdicts_store(tmp_path):
     client, movies, _ = _client(tmp_path, None)
     movies.add(WantedMovie(tmdb_id=1, title="Dune", year="2024", added_at=NOW))
     assert "Recherche active trackers" in client.get("/surveillance").text
+
+
+def _monitor_on(client):
+    from torsearch.config import MonitorConfig
+    from torsearch.settings.mutations import set_monitor
+    ctx = client.app.state.ctx
+    ctx.update_settings(set_monitor(ctx.config, MonitorConfig(enabled=True)))
+
+
+def test_postponement_says_since_when(tmp_path):
+    verdicts = SearchVerdicts()
+    verdicts.block("movie:1", "disk", datetime.now(UTC) - timedelta(hours=3))
+    client, movies, _ = _client(tmp_path, verdicts)
+    _monitor_on(client)
+    movies.add(WantedMovie(tmdb_id=1, title="Dune", year="2024", added_at=NOW))
+    assert "Reporte : disque plein (il y a 3 h)" in client.get("/surveillance").text
+
+
+def test_postponement_hidden_while_monitoring_is_off(tmp_path):
+    verdicts = SearchVerdicts()
+    verdicts.block("movie:1", "disk", datetime.now(UTC))
+    client, movies, _ = _client(tmp_path, verdicts)
+    movies.add(WantedMovie(tmdb_id=1, title="Dune", year="2024", added_at=NOW))
+    assert "Reporte" not in client.get("/surveillance").text
