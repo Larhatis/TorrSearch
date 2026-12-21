@@ -55,6 +55,8 @@ class TorrentInfo(BaseModel):
     download_dir: str = ""
     # Sources the tracker announces (best known count over the trackers); None when unknown.
     tracker_seeders: int | None = None
+    # When the download reached 100 % (None when Transmission does not know).
+    done_date: datetime | None = None
 
     @property
     def size_formatted(self) -> str:
@@ -126,7 +128,7 @@ class TorrentInfo(BaseModel):
 _LIST_FIELDS = (
     "id", "hashString", "name", "percentDone", "status", "rateDownload", "rateUpload", "totalSize",
     "eta", "peersConnected", "peersSendingToUs", "errorString", "error", "addedDate", "downloadDir",
-    "trackerStats",
+    "trackerStats", "doneDate",
 )
 
 
@@ -190,7 +192,16 @@ def _to_info(t) -> TorrentInfo:
         date_added=date_val,
         download_dir=str(_field(t, "download_dir", "")),
         tracker_seeders=_tracker_seeders(t),
+        done_date=_done_date(t),
     )
+
+
+def _done_date(t) -> datetime | None:
+    try:
+        value = _field(t, "done_date")
+    except (TypeError, ValueError, OSError):
+        return None
+    return value.astimezone(UTC) if isinstance(value, datetime) else None
 
 
 class TransmissionClient:
