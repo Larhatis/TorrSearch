@@ -32,6 +32,7 @@ BLOCK_LABELS = {
     "disk": "disque plein",
     "jellyfin": "Jellyfin injoignable",
     "transmission": "Transmission injoignable",
+    "trackers": "trackers injoignables",
 }
 
 _OTHER_WORK = REASON_LABELS["title_mismatch"]
@@ -73,8 +74,13 @@ class Verdict:
     def summary(self) -> str:
         if self.sent:
             n, s = len(self.sent), "s" if len(self.sent) > 1 else ""
-            return f"{_plural(self.results, 'resultat')}, {n} release{s} envoyee{s}"
+            failed = len(self.chosen) - len(self.sent)
+            outcome = "reportee" if self.blocked == "disk" else "en echec"
+            tail = f", {failed} {outcome}" if failed > 0 else ""
+            return f"{_plural(self.results, 'resultat')}, {n} release{s} envoyee{s}{tail}"
         if self.results == 0:
+            if self.blocked == "trackers":
+                return "trackers injoignables"
             return "aucun resultat sur les trackers"
         if self.chosen:
             failure = "envoi reporte" if self.blocked == "disk" else "envoi a Transmission echoue"
@@ -117,11 +123,12 @@ class SearchVerdicts:
 
     def record(self, key: str, at: datetime, results: int,
                rejections: list[tuple[SearchResult, str]], chosen: list[str], sent: list[str],
-               targeted: bool = True) -> None:
+               targeted: bool = True, trackers_down: bool = False) -> None:
         """Replace the last search of ``key``.
 
         A pass on the RSS feed alone (``targeted=False``) does not count the other works of the
-        feed. A disk postponement holds until a pass records a result without hitting the disk.
+        feed. A disk postponement holds until a pass records a result without hitting the disk;
+        a tracker outage (``trackers_down``) until a search gets an answer, dated from its start.
         """
         if not targeted:
             others = sum(1 for _r, code in rejections if code == "title_mismatch")
@@ -131,6 +138,11 @@ class SearchVerdicts:
         previous = self._docs.get(key, {})
         blocked, blocked_at = previous.get("blocked"), previous.get("blocked_at")
         if blocked == "disk" and key not in self._disk_this_pass:
+            blocked = blocked_at = None
+        if trackers_down:
+            if blocked != "trackers":
+                blocked, blocked_at = "trackers", at.isoformat()
+        elif blocked == "trackers":
             blocked = blocked_at = None
         self._save(key, {
             "at": at.isoformat(), "results": results, "chosen": list(chosen), "sent": list(sent),
@@ -153,7 +165,10 @@ class SearchVerdicts:
         self._disk_this_pass.discard(key)
         doc = self._docs.get(key)
         if doc and doc.get("blocked") in _OUTAGES:
-            self._save(key, {**doc, "blocked": None, "blocked_at": None})
+            if not doc.get("at"):  # never searched: nothing left to explain
+                self.forget(key)
+            else:
+                self._save(key, {**doc, "blocked": None, "blocked_at": None})
 
     def forget(self, key: str) -> None:
         if self._docs.pop(key, None) is not None and self._c is not None:

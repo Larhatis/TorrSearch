@@ -1,5 +1,5 @@
 {# "Derniere recherche" section of a detail page: expects `v` (Verdict or none). #}
-{% if v %}
+{% if v and (v.at or (v.blocked and monitor_on)) %}
 <div class="mt-6 pt-5 border-t border-slate-800">
   <h2 class="text-base font-semibold text-slate-200">Derniere recherche</h2>
   {% include "partials/verdict_line.html" %}
