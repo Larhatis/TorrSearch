@@ -36,7 +36,7 @@ BLOCK_LABELS = {
 }
 
 _OTHER_WORK = REASON_LABELS["title_mismatch"]
-_OUTAGES = ("jellyfin", "transmission", "trackers")  # cleared as soon as the work is handled again
+_OUTAGES = ("jellyfin", "transmission")  # cleared as soon as the work is handled again
 
 
 def reason_label(code: str) -> str:
@@ -75,7 +75,8 @@ class Verdict:
         if self.sent:
             n, s = len(self.sent), "s" if len(self.sent) > 1 else ""
             failed = len(self.chosen) - len(self.sent)
-            tail = f", {failed} en echec" if failed > 0 else ""
+            outcome = "reportee" if self.blocked == "disk" else "en echec"
+            tail = f", {failed} {outcome}" if failed > 0 else ""
             return f"{_plural(self.results, 'resultat')}, {n} release{s} envoyee{s}{tail}"
         if self.results == 0:
             if self.blocked == "trackers":
@@ -122,11 +123,12 @@ class SearchVerdicts:
 
     def record(self, key: str, at: datetime, results: int,
                rejections: list[tuple[SearchResult, str]], chosen: list[str], sent: list[str],
-               targeted: bool = True) -> None:
+               targeted: bool = True, trackers_down: bool = False) -> None:
         """Replace the last search of ``key``.
 
         A pass on the RSS feed alone (``targeted=False``) does not count the other works of the
-        feed. A disk postponement holds until a pass records a result without hitting the disk.
+        feed. A disk postponement holds until a pass records a result without hitting the disk;
+        a tracker outage (``trackers_down``) until a search gets an answer, dated from its start.
         """
         if not targeted:
             others = sum(1 for _r, code in rejections if code == "title_mismatch")
@@ -137,6 +139,11 @@ class SearchVerdicts:
         blocked, blocked_at = previous.get("blocked"), previous.get("blocked_at")
         if blocked == "disk" and key not in self._disk_this_pass:
             blocked = blocked_at = None
+        if trackers_down:
+            if blocked != "trackers":
+                blocked, blocked_at = "trackers", at.isoformat()
+        elif blocked == "trackers":
+            blocked = blocked_at = None
         self._save(key, {
             "at": at.isoformat(), "results": results, "chosen": list(chosen), "sent": list(sent),
             "reasons": dict(Counter(reason_label(code) for _r, code in rejections)),
@@ -145,7 +152,7 @@ class SearchVerdicts:
         })
 
     def block(self, key: str, reason: str, now: datetime) -> None:
-        """Note why the last pass sent nothing (``disk``, ``jellyfin``, ``transmission``, ``trackers``)."""
+        """Note why the last pass sent nothing (``disk``, ``jellyfin``, ``transmission``)."""
         if reason == "disk":
             self._disk_this_pass.add(key)
         doc = self._docs.get(key, {})

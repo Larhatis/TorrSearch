@@ -122,12 +122,21 @@ def test_unblock_forgets_a_work_that_was_never_searched():
     assert "tv:1" not in c.data
 
 
-def test_trackers_down():
+def test_trackers_down_keeps_its_start_until_a_search_answers():
     verdicts = SearchVerdicts()
-    verdicts.record("movie:1", NOW, results=0, rejections=[], chosen=[], sent=[])
-    verdicts.block("movie:1", "trackers", NOW)
+    verdicts.record("movie:1", NOW, results=0, rejections=[], chosen=[], sent=[], trackers_down=True)
     v = verdicts.get("movie:1")
-    assert v.summary == "trackers injoignables"
-    assert v.blocked_label == "trackers injoignables"
-    verdicts.unblock("movie:1")  # an outage: cleared as soon as the work is handled again
+    assert v.summary == "trackers injoignables" and v.blocked_label == "trackers injoignables"
+    verdicts.unblock("movie:1")  # the next pass starts: the outage still holds
+    later = NOW + timedelta(hours=1)
+    verdicts.record("movie:1", later, results=0, rejections=[], chosen=[], sent=[], trackers_down=True)
+    assert verdicts.get("movie:1").blocked_at == NOW  # since the start of the outage
+    verdicts.record("movie:1", later, results=2, rejections=[], chosen=[], sent=[])
     assert verdicts.get("movie:1").blocked is None
+
+
+def test_send_postponed_for_disk_space_is_not_a_failure():
+    verdicts = SearchVerdicts()
+    verdicts.block("tv:1", "disk", NOW)  # refused for disk space during this pass
+    verdicts.record("tv:1", NOW, results=5, rejections=[], chosen=["R1", "R2"], sent=["R1"])
+    assert verdicts.get("tv:1").summary == "5 resultats, 1 release envoyee, 1 reportee"
