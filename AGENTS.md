@@ -21,10 +21,22 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.15.1)
+## 2. État actuel (v0.16.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- Chantier 16 — la VF remplace la VOSTFR (v0.16.0, spec
+  `docs/superpowers/specs/2026-12-21-chantier16-vf-remplace-vostfr-design.md`) : constat en
+  production, 2 films sur 81 envois pris en VOSTFR restaient en VOSTFR. `decision.wants_better_language`
+  (release **VOSTFR** prise il y a moins d'un an, `LANGUAGE_WINDOW`) et `replacement_reason` →
+  `"language"` pour un candidat VF/VFF/VFQ/MULTi du profil, quelle que soit la résolution et sans
+  réglage (indépendant de `upgrades`). Films : un film acquis en VOSTFR reçoit sa recherche ciblée
+  habituelle (`_grab_movie_in_french`) ; séries : une série complète dont un épisode de
+  l'historique est en VOSTFR est cherchée toutes les 24 h, `select_series_replacements` fait le
+  reste. Trackers sans RSS : pas de recherche à chaque cycle pour cette chasse. L'ancienne copie
+  reste (page Ménage) ; une VF purgée rend le film à sa copie VOSTFR de l'historique
+  (`stalled._earlier_movie_grab`) au lieu de le remettre « voulu ». Pas de chasse pour une release
+  sans langue ou en VO (choix d'une personne depuis v0.14.1) ni pour les packs de saison.
 - v0.15.1 — finitions du chantier 15 : `SearchService.all_down()` (tous les trackers actifs en
   panne d'après `TrackerOutages`) ⇒ une recherche ciblée vide note le report `trackers`
   (« trackers injoignables », daté du début de la panne, levé par `record` dès qu'une recherche
@@ -355,7 +367,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1034 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1047 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
