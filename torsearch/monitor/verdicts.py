@@ -32,10 +32,11 @@ BLOCK_LABELS = {
     "disk": "disque plein",
     "jellyfin": "Jellyfin injoignable",
     "transmission": "Transmission injoignable",
+    "trackers": "trackers injoignables",
 }
 
 _OTHER_WORK = REASON_LABELS["title_mismatch"]
-_OUTAGES = ("jellyfin", "transmission")  # cleared as soon as the work is handled again
+_OUTAGES = ("jellyfin", "transmission", "trackers")  # cleared as soon as the work is handled again
 
 
 def reason_label(code: str) -> str:
@@ -73,8 +74,12 @@ class Verdict:
     def summary(self) -> str:
         if self.sent:
             n, s = len(self.sent), "s" if len(self.sent) > 1 else ""
-            return f"{_plural(self.results, 'resultat')}, {n} release{s} envoyee{s}"
+            failed = len(self.chosen) - len(self.sent)
+            tail = f", {failed} en echec" if failed > 0 else ""
+            return f"{_plural(self.results, 'resultat')}, {n} release{s} envoyee{s}{tail}"
         if self.results == 0:
+            if self.blocked == "trackers":
+                return "trackers injoignables"
             return "aucun resultat sur les trackers"
         if self.chosen:
             failure = "envoi reporte" if self.blocked == "disk" else "envoi a Transmission echoue"
@@ -140,7 +145,7 @@ class SearchVerdicts:
         })
 
     def block(self, key: str, reason: str, now: datetime) -> None:
-        """Note why the last pass sent nothing (``disk``, ``jellyfin``, ``transmission``)."""
+        """Note why the last pass sent nothing (``disk``, ``jellyfin``, ``transmission``, ``trackers``)."""
         if reason == "disk":
             self._disk_this_pass.add(key)
         doc = self._docs.get(key, {})
@@ -153,7 +158,10 @@ class SearchVerdicts:
         self._disk_this_pass.discard(key)
         doc = self._docs.get(key)
         if doc and doc.get("blocked") in _OUTAGES:
-            self._save(key, {**doc, "blocked": None, "blocked_at": None})
+            if not doc.get("at"):  # never searched: nothing left to explain
+                self.forget(key)
+            else:
+                self._save(key, {**doc, "blocked": None, "blocked_at": None})
 
     def forget(self, key: str) -> None:
         if self._docs.pop(key, None) is not None and self._c is not None:

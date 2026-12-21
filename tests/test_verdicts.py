@@ -105,3 +105,29 @@ def test_forget_and_reload_from_the_database(tmp_path):
     assert again.get("movie:1").at == NOW
     again.forget("movie:1")
     assert SearchVerdicts(db.collection("search_verdicts")).get("movie:1") is None
+
+
+def test_summary_shows_failed_sends_next_to_the_sent_ones():
+    verdicts = SearchVerdicts()
+    verdicts.record("tv:1", NOW, results=5, rejections=[], chosen=["R1", "R2", "R3"], sent=["R1"])
+    assert verdicts.get("tv:1").summary == "5 resultats, 1 release envoyee, 2 en echec"
+
+
+def test_unblock_forgets_a_work_that_was_never_searched():
+    c = CountingCollection()
+    verdicts = SearchVerdicts(c)
+    verdicts.block("tv:1", "jellyfin", NOW)
+    verdicts.unblock("tv:1")
+    assert verdicts.get("tv:1") is None  # nothing left to explain: no empty section
+    assert "tv:1" not in c.data
+
+
+def test_trackers_down():
+    verdicts = SearchVerdicts()
+    verdicts.record("movie:1", NOW, results=0, rejections=[], chosen=[], sent=[])
+    verdicts.block("movie:1", "trackers", NOW)
+    v = verdicts.get("movie:1")
+    assert v.summary == "trackers injoignables"
+    assert v.blocked_label == "trackers injoignables"
+    verdicts.unblock("movie:1")  # an outage: cleared as soon as the work is handled again
+    assert verdicts.get("movie:1").blocked is None
