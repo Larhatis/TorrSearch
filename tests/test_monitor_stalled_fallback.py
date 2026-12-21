@@ -633,3 +633,44 @@ async def test_malformed_or_missing_target_falls_back_to_titles(tmp_path):
         await handle_stalled_torrents(FakeTransmission([t]), library=movies, blacklist=Blacklist(root / "b"),
                                       config=ON, now=NOW, grabs=grabs)
         assert movies.get(42).status == "wanted", target
+
+
+# --- Chantier 16: a purged French replacement goes back to the copy already there ---
+
+async def test_purged_french_replacement_goes_back_to_the_vostfr_copy(tmp_path):
+    from torsearch.monitor.history import MonitorHistory, MonitorRecord
+    vf = "Digger.2026.MULTi.1080p.WEB-GRP"
+    vostfr_at = NOW - timedelta(days=60)
+    t = _old(1, name=vf)
+    movies = MovieLibrary(tmp_path / "movies.json")
+    movies.add(WantedMovie(tmdb_id=42, title="Digger", year="2026", added_at=NOW - timedelta(days=90)))
+    movies.mark_grabbed(42, vf, t.date_added)
+    history = MonitorHistory(tmp_path / "h.json")
+    history.add(MonitorRecord(search="Digger (2026)", title="Digger.2026.VOSTFR.1080p.WEB-DUDU", source="trk",
+                              download_url="magnet:a", kind="grabbed", at=vostfr_at))
+    history.add(MonitorRecord(search="Digger (2026)", title=vf, source="trk", download_url="magnet:b",
+                              kind="grabbed", at=t.date_added))
+    grabs = GrabRegistry(tmp_path / "grabs.db")
+    grabs.record(t.info_hash, vf, "auto", target="movie:42", at=t.date_added)
+    await handle_stalled_torrents(FakeTransmission([t]), library=movies, blacklist=Blacklist(tmp_path / "b"),
+                                  config=ON, now=NOW, grabs=grabs, history=history)
+    movie = movies.get(42)
+    assert movie.status == "grabbed"  # the VOSTFR is still on disk: never a second copy of it
+    assert movie.grabbed_title == "Digger.2026.VOSTFR.1080p.WEB-DUDU"
+    assert movie.grabbed_at == vostfr_at
+
+
+async def test_purge_does_not_restore_an_older_french_grab(tmp_path):
+    from torsearch.monitor.history import MonitorHistory, MonitorRecord
+    t = _old(1, name=TRACKER_TITLE)
+    movies = MovieLibrary(tmp_path / "movies.json")
+    movies.add(WantedMovie(tmdb_id=42, title="Primetime", year="2026", added_at=NOW))
+    movies.mark_grabbed(42, TRACKER_TITLE, t.date_added)
+    history = MonitorHistory(tmp_path / "h.json")
+    history.add(MonitorRecord(search="Primetime (2026)", title="Primetime.2026.MULTi.720p.WEB-DEAD", source="trk",
+                              download_url="magnet:a", kind="grabbed", at=NOW - timedelta(days=5)))
+    grabs = GrabRegistry(tmp_path / "grabs.db")
+    grabs.record(t.info_hash, TRACKER_TITLE, "auto", target="movie:42", at=t.date_added)
+    await handle_stalled_torrents(FakeTransmission([t]), library=movies, blacklist=Blacklist(tmp_path / "b"),
+                                  config=ON, now=NOW, grabs=grabs, history=history)
+    assert movies.get(42).status == "wanted"  # an older failed grab is not "a copy already there"
