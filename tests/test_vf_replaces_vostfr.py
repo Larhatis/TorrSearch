@@ -25,10 +25,16 @@ def _reason(candidate, previous, at=NOW - timedelta(days=60), upgrades=False):
 
 # --- rule ------------------------------------------------------------------------------
 
-def test_french_replaces_vostfr_or_unknown_language():
+def test_french_replaces_vostfr():
     assert _reason("Digger.2026.MULTi.1080p.WEB-GRP", "Digger.2026.VOSTFR.1080p.WEB-DUDU") == "language"
     assert _reason("Digger.2026.FRENCH.1080p.WEB-GRP", "Digger.2026.VOSTFR.1080p.WEB-DUDU") == "language"
-    assert _reason("MobLand.S02E08.MULTi.1080p.WEB-GRP", "MobLand.S02E08.1080p.WEB.H264-GRP") == "language"
+
+
+def test_release_without_language_or_in_vo_is_left_alone():
+    # Since v0.14.1 the monitor never takes them: only a person did, maybe a French release
+    # whose name does not say so. Replacing it would download a second copy.
+    assert _reason("MobLand.S02E08.MULTi.1080p.WEB-GRP", "MobLand.S02E08.1080p.WEB.H264-GRP") is None
+    assert _reason("Dune.2024.MULTi.1080p.WEB-GRP", "Dune.2024.ENG.1080p.WEB-GRP") is None
 
 
 def test_language_beats_resolution():
@@ -59,7 +65,7 @@ class Search:
     def __init__(self, results):
         self.results, self.calls = results, 0
 
-    async def search(self, query, category=Category.ALL):
+    async def search(self, query, category=Category.ALL, only=None):
         self.calls += 1
         return list(self.results)
 
@@ -146,4 +152,22 @@ async def test_complete_series_in_french_is_not_searched(tmp_path):
     search = Search([_res("Severance.S01E01.MULTi.2160p.WEB-GRP", Category.TV)])
     await run_series_cycle(_cfg(), lib, search, FakeTransmission(), history, tmdb=FakeTmdb(),
                            schedule=SearchSchedule())
+    assert search.calls == 0
+
+
+async def test_vf_hunt_does_not_query_rss_less_trackers_every_cycle(tmp_path):
+    from torsearch.monitor.schedule import movie_signature, series_signature
+    db, lib = _movie(tmp_path, "Digger.2026.VOSTFR.1080p.WEB-DUDU")
+    schedule = SearchSchedule()
+    schedule.mark("movie:1", datetime.now(UTC), movie_signature(lib.get(1)))  # targeted search not due
+    search = Search([])
+    feed = [_res("Other.2026.MULTi.1080p.WEB-GRP")]
+    await run_movie_cycle(_cfg(), lib, search, FakeTransmission(), MonitorHistory(db), schedule=schedule,
+                          feed=feed, fallback=frozenset({"no-rss"}))
+    assert search.calls == 0  # the daily targeted search is enough
+
+    lib_s, history = _series(tmp_path / "s", "Severance.S01E01.VOSTFR.1080p.WEB-GRP")
+    schedule.mark("tv:1", datetime.now(UTC), series_signature(lib_s.get(1)))
+    await run_series_cycle(_cfg(), lib_s, search, FakeTransmission(), history, tmdb=FakeTmdb(), schedule=schedule,
+                           feed=feed, fallback=frozenset({"no-rss"}))
     assert search.calls == 0

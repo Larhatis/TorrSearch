@@ -553,7 +553,7 @@ async def run_movie_cycle(config, library, search_service, transmission, history
             _mark_searched(schedule, key, now, sig, search_service)
         else:
             all_results = [r for r in feed or [] if not parse_episodes(r.title)]
-            if fallback:
+            if fallback and (needs or profile.upgrades):  # the French hunt keeps to its daily search
                 all_results += await _search_all(search_service, queries, Category.MOVIES, only=fallback)
 
         if needs:
@@ -776,7 +776,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         else:
             # Complete series only watch the feed (PROPER/REPACK, upgrades).
             all_results = [r for r in feed or [] if parse_episodes(r.title)]
-            if fallback and hunting:
+            if fallback and not complete:  # the French hunt keeps to its daily search
                 all_results += await _search_all(search_service, queries, Category.TV, only=fallback)
 
         folder = _folder_once(series, base_tv_dir, jellyfin, transmission)

@@ -395,7 +395,6 @@ REPACK_WINDOW = timedelta(days=14)
 UPGRADE_WINDOW = timedelta(days=30)
 LANGUAGE_WINDOW = timedelta(days=365)  # a French version can come months after the VOSTFR
 _FRENCH_TIER = 2  # VF/VFQ and better (MULTi, VFF)
-_POOR_LANGUAGE_TIER = 3  # VOSTFR and worse (no language, VO)
 _REPACK_EDITIONS = ("proper", "repack")
 _GROUP_RE = re.compile(r"-([A-Za-z0-9]+)(?:\.(?:mkv|mp4|avi))?$")
 
@@ -407,11 +406,12 @@ def release_group(title: str) -> str | None:
 
 
 def wants_better_language(title: str, grabbed_at: datetime, now: datetime) -> bool:
-    """Whether a release grabbed without French audio is still worth replacing by a French one."""
-    return (
-        _get_lang_tier(parse_release(title).language) >= _POOR_LANGUAGE_TIER
-        and now - grabbed_at <= LANGUAGE_WINDOW
-    )
+    """Whether a VOSTFR grab is still worth replacing by a French release.
+
+    Only VOSTFR: the monitor never takes a release without language or in VO (v0.14.1), so
+    such a grab was a person's choice, maybe a French release whose name does not say so.
+    """
+    return parse_release(title).language == "vostfr" and now - grabbed_at <= LANGUAGE_WINDOW
 
 
 def replacement_reason(
@@ -425,8 +425,8 @@ def replacement_reason(
     """Why ``candidate`` should replace an already grabbed release, or None.
 
     ``"repack"``: a PROPER/REPACK of a recent grab, same resolution and (when both are
-    tagged) same group. ``"language"``: a French release for a grab of the last year without
-    French audio (VOSTFR, no language), whatever the resolution and the upgrades option.
+    tagged) same group. ``"language"``: a French release for a VOSTFR grab of the last year,
+    whatever the resolution and the upgrades option.
     ``"upgrade"``: upgrades enabled, a grab of the last 30 days, and a strictly better quality
     of the profile without a worse language.
     """

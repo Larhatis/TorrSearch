@@ -11,7 +11,7 @@ VOSTFR : le flux RSS (nouveautés seulement) ne la verrait pas si elle est déj�
 
 ## Règle
 
-Une release prise dans une langue de rang 3 ou pire (VOSTFR, langue inconnue, VO) est remplacée
+Une release prise en **VOSTFR** est remplacée
 par une release **VF, VFF, VFQ ou MULTi** du profil (qualités, sources, plafonds, mots exclus,
 liste noire), pendant **un an** après l'envoi (`LANGUAGE_WINDOW`). Toujours actif, sans réglage
 (simplicité) ; indépendant du réglage « upgrades ». La langue passe avant la résolution : une
@@ -31,7 +31,19 @@ Pas de suppression automatique (règle §6.9 : la purge ne supprime que des torr
 La page Ménage regroupe déjà les doublons d'un même film ou d'épisodes qui se recouvrent et
 propose de garder la meilleure langue. Le journal le signale à l'envoi.
 
+## Revue
+
+- Une VF purgée (morte) rend le film à sa copie VOSTFR encore dans l'historique au lieu de le
+  remettre « voulu » (sinon une seconde VOSTFR partait).
+- Pas de chasse pour une release sans langue ou en VO : depuis v0.14.1 la surveillance ne les
+  prend plus, c'était donc le choix d'une personne (peut-être une VF mal nommée).
+- Les trackers sans RSS ne sont pas interrogés à chaque cycle pour la chasse : la recherche
+  ciblée quotidienne suffit.
+
 ## Hors périmètre
+
+Packs de saison : seules les clés `SxxEyy` de l'historique sont suivies ; un pack VOSTFR n'est
+ni chassé ni remplacé, et un pack VF ne remplace pas des épisodes isolés.
 
 Recherches libres (pas d'identité d'œuvre) ; envois manuels (choix d'une personne) — sauf s'ils
 sont rattachés à une œuvre surveillée, comme aujourd'hui.
