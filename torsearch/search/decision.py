@@ -395,6 +395,7 @@ REPACK_WINDOW = timedelta(days=14)
 UPGRADE_WINDOW = timedelta(days=30)
 LANGUAGE_WINDOW = timedelta(days=365)  # a French version can come months after the VOSTFR
 _FRENCH_TIER = 2  # VF/VFQ and better (MULTi, VFF)
+FRENCH_LANGUAGES = frozenset({"multi", "vff", "vf", "vfq"})  # French audio (tier <= _FRENCH_TIER)
 _REPACK_EDITIONS = ("proper", "repack")
 _GROUP_RE = re.compile(r"-([A-Za-z0-9]+)(?:\.(?:mkv|mp4|avi))?$")
 

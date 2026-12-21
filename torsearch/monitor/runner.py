@@ -10,6 +10,7 @@ from torsearch.models import Category, SearchResult
 from torsearch.monitor.diskspace import DiskBudget, format_bytes, low_folders
 from torsearch.monitor.grabs import AUTO, added_hash
 from torsearch.monitor.history import MonitorRecord
+from torsearch.monitor.retire import retire_replaced_copies
 from torsearch.monitor.schedule import (
     SAVED_SEARCH_INTERVAL,
     SearchSchedule,
@@ -25,6 +26,7 @@ from torsearch.notifications.notifier import Notifier
 from torsearch.parser.release import parse_release
 from torsearch.redact import redact
 from torsearch.search.decision import (
+    FRENCH_LANGUAGES,
     ReleaseRules,
     evaluate_release,
     explain_rejections,
@@ -35,7 +37,7 @@ from torsearch.search.decision import (
     wants_better_language,
 )
 from torsearch.search.filters import ResultFilters, apply, detect_quality
-from torsearch.search.matcher import matches_query
+from torsearch.search.matcher import match_media_title, matches_query
 
 logger = logging.getLogger(__name__)
 
@@ -159,8 +161,12 @@ def select_new_tv(results, filters, seen_keys: set[str], seen_episodes: set[str]
     return picks
 
 
-def _transmission_series_episodes(torrents, title: str, original_title: str | None = None) -> set[str]:
-    """Episodes of a series among Transmission's torrents (downloading or completed)."""
+def _transmission_series_episodes(torrents, title: str, original_title: str | None = None,
+                                  french_only: bool = False) -> set[str]:
+    """Episodes of a series among Transmission's torrents (downloading or completed).
+
+    ``french_only``: only torrents whose name says French audio (VF hunt).
+    """
     from torsearch.parser.release import parse_release
     from torsearch.search.matcher import match_media_title, normalize_title
 
@@ -174,6 +180,8 @@ def _transmission_series_episodes(torrents, title: str, original_title: str | No
         if not t_eps:
             continue
         rel = parse_release(t.name)
+        if french_only and rel.language not in FRENCH_LANGUAGES:
+            continue
         t_clean = normalize_title(rel.clean_title) if rel.clean_title else None
         matches = (
             (t_clean and t_clean in (norm_title, norm_orig))
@@ -469,6 +477,17 @@ def _movie_repack(movie, feed: list[SearchResult], profile, blacklist, now: date
     return None
 
 
+def _french_movie_copy(torrent_names: list[str], movie) -> str | None:
+    """A torrent of ``movie`` whose name says French audio, if Transmission has one."""
+    for name in torrent_names:
+        release = parse_release(name)
+        if release.language in FRENCH_LANGUAGES and not parse_episodes(name) and match_media_title(
+            release, target_title=movie.title, target_original_title=movie.original_title, target_year=movie.year,
+        ):
+            return name
+    return None
+
+
 def _aware(when: datetime) -> datetime:
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
@@ -537,6 +556,22 @@ async def run_movie_cycle(config, library, search_service, transmission, history
         better_language = (not needs and movie.status == "grabbed" and movie.grabbed_title is not None
                            and movie.grabbed_at is not None
                            and wants_better_language(movie.grabbed_title, _aware(movie.grabbed_at), now))
+        if better_language:
+            if torrent_names is None:
+                try:
+                    torrent_names = [t.name for t in await transmission.list_torrents()]
+                except Exception as exc:
+                    logger.warning("Movie cycle: listing torrents failed: %s", exc)
+                    torrent_names = []
+                    listing_failed = True
+            french_copy = None if listing_failed else _french_movie_copy(torrent_names, movie)
+            if listing_failed:
+                better_language = False  # unknown is not "no French copy": never download a duplicate
+            elif french_copy is not None:
+                # Added outside TorrSearch: that copy is the one we have (no more hunting).
+                logger.info("Film %s : copie francaise deja dans Transmission (%s)", movie.title, french_copy)
+                library.mark_grabbed(movie.tmdb_id, french_copy, _aware(movie.grabbed_at))
+                better_language = False
         upgrade = not needs and movie.status == "grabbed" and (profile.upgrades or better_language)
         if not needs and not upgrade:
             continue
@@ -769,6 +804,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
                 queries.append(orig_q)
 
         previous = _series_previous(series, records)
+        # A French copy already in Transmission (added outside TorrSearch) ends the VF hunt.
+        french_eps = _transmission_series_episodes(torrents, series.title, series.original_title, french_only=True)
+        previous = {ep: grab for ep, grab in previous.items()
+                    if not (ep in french_eps and wants_better_language(grab[0], grab[1], now))}
         # Episodes grabbed without French audio: keep looking for their French version.
         in_poor_language = any(wants_better_language(title, at, now) for title, at in previous.values())
         hunting = not complete or in_poor_language
@@ -1028,6 +1067,10 @@ class MonitorRunner:
                 grabs=self._grabs,
                 notice=self._purge_notice,
                 breaker=self._purge_breaker,
+            )
+            await retire_replaced_copies(
+                self._ctx.transmission, self._grabs, self._ctx.config, datetime.now(UTC),
+                library=self._library, series_library=self._series_library,
             )
             feed = await fetch_feed(
                 self._ctx.config, self._ctx.search_service, self._library, self._series_library,

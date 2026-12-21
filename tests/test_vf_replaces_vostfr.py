@@ -71,14 +71,17 @@ class Search:
 
 
 class FakeTransmission:
-    def __init__(self):
+    def __init__(self, names=()):
         self.added: list[str] = []
+        self.names = names
 
     async def add(self, url, download_dir=None):
         self.added.append(url)
 
     async def list_torrents(self):
-        return []
+        from torsearch.transmission.client import TorrentInfo
+        return [TorrentInfo(id=i, name=n, percent=100.0, status="seeding", down_rate=0, up_rate=0, size=1)
+                for i, n in enumerate(self.names)]
 
 
 def _cfg():
@@ -171,3 +174,27 @@ async def test_vf_hunt_does_not_query_rss_less_trackers_every_cycle(tmp_path):
     await run_series_cycle(_cfg(), lib_s, search, FakeTransmission(), history, tmdb=FakeTmdb(), schedule=schedule,
                            feed=feed, fallback=frozenset({"no-rss"}))
     assert search.calls == 0
+
+
+
+# --- A French copy added outside TorrSearch (seen in production: The Odyssey downloaded twice) ---
+
+async def test_french_copy_already_in_transmission_ends_the_movie_hunt(tmp_path):
+    db = Database(tmp_path / "db.sqlite")
+    lib = MovieLibrary(db)
+    lib.add(WantedMovie(tmdb_id=1, title="L'Odyssée", original_title="The Odyssey", year="2026",
+                        added_at=NOW - timedelta(days=90)))
+    lib.mark_grabbed(1, "The.Odyssey.2026.STV.VOSTFR.1080p.WEB-Cortex91", datetime.now(UTC) - timedelta(days=60))
+    search = Search([_res("L.Odyssee.2026.MULTI.VF2.2160p.Bluray-Amen")])
+    tx = FakeTransmission(names=["The.Odyssey.2026.MULTI.VFQ.2160p.BluRay.4KLight.x265-SpK79.mkv"])
+    records = await run_movie_cycle(_cfg(), lib, search, tx, MonitorHistory(db), schedule=SearchSchedule())
+    assert records == [] and search.calls == 0 and tx.added == []
+    assert lib.get(1).grabbed_title == "The.Odyssey.2026.MULTI.VFQ.2160p.BluRay.4KLight.x265-SpK79.mkv"
+
+
+async def test_french_episode_already_in_transmission_ends_the_series_hunt(tmp_path):
+    lib, history = _series(tmp_path, "Severance.S01E01.VOSTFR.1080p.WEB-GRP")
+    search = Search([_res("Severance.S01E01.MULTi.1080p.WEB-GRP", Category.TV)])
+    tx = FakeTransmission(names=["Severance.S01E01.MULTi.2160p.WEB-X.mkv"])
+    records = await run_series_cycle(_cfg(), lib, search, tx, history, tmdb=FakeTmdb(), schedule=SearchSchedule())
+    assert records == [] and search.calls == 0
