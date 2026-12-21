@@ -10,6 +10,7 @@ from torsearch.library.series import SeriesLibrary
 from torsearch.models import WantedMovie, WantedSeries
 from torsearch.monitor.grabs import GrabRegistry
 from torsearch.monitor.retire import retire_replaced_copies
+from torsearch.monitor.stalled import DailyNotice
 from torsearch.transmission.client import TorrentInfo
 
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
@@ -52,11 +53,17 @@ def _grabs(tmp_path, *entries):
 OLD, NEW = NOW - timedelta(days=50), NOW - timedelta(hours=10)
 
 
-async def _run(tmp_path, torrents, entries, config=ON, tx=None, series=None, movies=None):
-    tx = tx or Tx(torrents)
+def _added_as_registered(torrents, entries):
+    """Transmission added each torrent when the registry says (the surveillance sent it)."""
+    at = {hash: when for hash, _title, _origin, _target, when in entries}
+    return [t if t.date_added else t.model_copy(update={"date_added": at.get(t.info_hash)}) for t in torrents]
+
+
+async def _run(tmp_path, torrents, entries, config=ON, tx=None, series=None, movies=None, **kw):
+    tx = tx or Tx(_added_as_registered(torrents, entries))
     grabs = _grabs(tmp_path, *entries)
     removed = await retire_replaced_copies(tx, grabs, config, NOW, library=movies or _movies(tmp_path),
-                                           series_library=series)
+                                           series_library=series, **kw)
     return removed, tx, grabs
 
 
@@ -120,7 +127,8 @@ async def test_nothing_while_monitoring_is_off_or_removal_fails(tmp_path):
     entries = [("aa", VOST, "auto", "movie:7", OLD), ("bb", VF, "auto", "movie:7", NEW)]
     removed, tx, _ = await _run(tmp_path / "a", torrents, entries, config=Config())
     assert removed == [] and tx.removed == []
-    removed, _, grabs = await _run(tmp_path / "b", torrents, entries, tx=Tx(torrents, fail=True))
+    removed, _, grabs = await _run(tmp_path / "b", torrents, entries,
+                                   tx=Tx(_added_as_registered(torrents, entries), fail=True))
     assert removed == [] and grabs.get("aa") is not None  # kept: tried again next cycle
 
 
@@ -138,7 +146,7 @@ async def test_series_vostfr_removed_only_when_every_episode_is_covered(tmp_path
     assert removed == [vost]
 
 
-async def test_at_most_five_removals_per_cycle(tmp_path):
+async def test_more_than_five_candidates_removes_nothing_and_warns_once_a_day(tmp_path):
     movies = MovieLibrary(tmp_path / "movies.json")
     torrents, entries = [], []
     for i in range(7):
@@ -146,8 +154,47 @@ async def test_at_most_five_removals_per_cycle(tmp_path):
         v, f = f"Film{i}.2026.VOSTFR.1080p.WEB-X", f"Film{i}.2026.MULTi.1080p.WEB-X"
         torrents += [_t(10 + i, v, f"v{i}"), _t(20 + i, f, f"f{i}")]
         entries += [(f"v{i}", v, "auto", f"movie:{i}", OLD), (f"f{i}", f, "auto", f"movie:{i}", NEW)]
-    removed, _, _ = await _run(tmp_path, torrents, entries, movies=movies)
-    assert len(removed) == 5
+    notifier, notice = Notifier(), DailyNotice()
+    removed, tx, _ = await _run(tmp_path, torrents, entries, movies=movies, notifier=notifier, notice=notice)
+    assert removed == [] and tx.removed == []  # a mass match smells of a bug: stop, never delete
+    assert len(notifier.messages) == 1
+    await _run(tmp_path / "again", torrents, entries, movies=movies, notifier=notifier, notice=notice)
+    assert len(notifier.messages) == 1
+
+
+class Notifier:
+    def __init__(self):
+        self.messages = []
+
+    async def notify_message(self, channels, title, body):
+        self.messages.append((title, body))
+
+
+async def test_series_episode_is_never_matched_to_a_movie_of_the_same_name(tmp_path):
+    movies = MovieLibrary(tmp_path / "movies.json")
+    movies.add(WantedMovie(tmdb_id=9, title="Fargo", year="1996", added_at=NOW))
+    old, vf = "Fargo.S05E01.VOSTFR.1080p.WEB-GRP", "Fargo.1996.MULTi.1080p.BluRay-GRP"
+    removed, _, _ = await _run(tmp_path, [_t(1, old, "aa"), _t(2, vf, "bb")],
+                               [("aa", old, "auto", "", OLD), ("bb", vf, "auto", "movie:9", NEW)], movies=movies)
+    assert removed == []
+
+
+async def test_episode_of_an_older_series_is_never_matched_to_a_remake(tmp_path):
+    series = SeriesLibrary(tmp_path / "series.json")
+    series.add(WantedSeries(tmdb_id=4, title="Shogun", year="2024", added_at=NOW))
+    old, vf = "Shogun.1980.S01E01.VOSTFR.1080p.WEB-GRP", "Shogun.S01E01.MULTi.1080p.WEB-GRP"
+    removed, _, _ = await _run(tmp_path, [_t(1, old, "aa"), _t(2, vf, "bb")],
+                               [("aa", old, "auto", "", OLD), ("bb", vf, "auto", "tv:4", NEW)], series=series)
+    assert removed == []
+
+
+async def test_vostfr_added_by_hand_in_transmission_is_kept(tmp_path):
+    # The surveillance later "sent" the same release: Transmission returned the existing torrent
+    # and the registry wrote it "auto" -- but it was added weeks before by a person.
+    removed, _, _ = await _run(tmp_path, [_t(1, VOST, "aa").model_copy(update={"date_added": OLD - timedelta(days=9)}),
+                                          _t(2, VF, "bb")],
+                               [("aa", VOST, "auto", "movie:7", OLD), ("bb", VF, "auto", "movie:7", NEW)])
+    assert removed == []
 
 
 async def test_monitor_runner_retires_after_its_purge(tmp_path):
@@ -155,7 +202,8 @@ async def test_monitor_runner_retires_after_its_purge(tmp_path):
     from torsearch.monitor.runner import MonitorRunner
 
     now = datetime.now(UTC)
-    tx = Tx([_t(1, VOST, "aa"), _t(2, VF, "bb", done=now - timedelta(hours=3))])
+    tx = Tx([_t(1, VOST, "aa").model_copy(update={"date_added": now - timedelta(days=50)}),
+             _t(2, VF, "bb", done=now - timedelta(hours=3)).model_copy(update={"date_added": now - timedelta(hours=10)})])
 
     class Ctx:
         config = ON
@@ -167,3 +215,20 @@ async def test_monitor_runner_retires_after_its_purge(tmp_path):
     await MonitorRunner(Ctx(), MonitorHistory(tmp_path / "m.json"), library=_movies(tmp_path),
                         grabs=grabs).run_once()
     assert tx.removed == [(1, True)]
+
+
+
+async def test_a_failure_in_the_removal_never_stops_the_monitor_cycle(tmp_path):
+    from torsearch.monitor.history import MonitorHistory
+    from torsearch.monitor.runner import MonitorRunner
+
+    class BrokenGrabs(GrabRegistry):
+        def all(self):
+            raise ValueError("bad row")
+
+    class Ctx:
+        config = ON
+        search_service = object()
+        transmission = Tx([])
+
+    await MonitorRunner(Ctx(), MonitorHistory(tmp_path / "m.json"), grabs=BrokenGrabs(tmp_path / "g.db")).run_once()

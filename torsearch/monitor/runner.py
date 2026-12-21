@@ -477,14 +477,17 @@ def _movie_repack(movie, feed: list[SearchResult], profile, blacklist, now: date
     return None
 
 
-def _french_movie_copy(torrent_names: list[str], movie) -> str | None:
-    """A torrent of ``movie`` whose name says French audio, if Transmission has one."""
-    for name in torrent_names:
-        release = parse_release(name)
-        if release.language in FRENCH_LANGUAGES and not parse_episodes(name) and match_media_title(
-            release, target_title=movie.title, target_original_title=movie.original_title, target_year=movie.year,
-        ):
-            return name
+def _french_movie_copy(torrents: list, movie) -> str | None:
+    """A live torrent of ``movie`` whose name says French audio and the movie's year, if any."""
+    for t in torrents:
+        release = parse_release(t.name)
+        if (release.language not in FRENCH_LANGUAGES or parse_episodes(t.name) or not movie.year
+                or str(release.year or "") != str(movie.year)[:4]
+                or t.percent <= 0.0 or t.error_code in (2, 3)):
+            continue
+        if match_media_title(release, target_title=movie.title, target_original_title=movie.original_title,
+                             target_year=movie.year):
+            return t.name
     return None
 
 
@@ -527,6 +530,7 @@ async def run_movie_cycle(config, library, search_service, transmission, history
     now = datetime.now(UTC)
     window = timedelta(hours=config.monitor.regrab_hours)
     torrent_names: list[str] | None = None  # fetched lazily, once per cycle
+    torrent_infos: list | None = None  # same, for the French copies (VF hunt)
     listing_failed = False
     for movie in library.list():
         needs = _movie_needs_grab(movie, jellyfin, owned_map, now, window)
@@ -557,15 +561,14 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                            and movie.grabbed_at is not None
                            and wants_better_language(movie.grabbed_title, _aware(movie.grabbed_at), now))
         if better_language:
-            if torrent_names is None:
+            if torrent_infos is None:
                 try:
-                    torrent_names = [t.name for t in await transmission.list_torrents()]
+                    torrent_infos = list(await transmission.list_torrents())
                 except Exception as exc:
                     logger.warning("Movie cycle: listing torrents failed: %s", exc)
-                    torrent_names = []
-                    listing_failed = True
-            french_copy = None if listing_failed else _french_movie_copy(torrent_names, movie)
-            if listing_failed:
+                    torrent_infos = None
+            french_copy = _french_movie_copy(torrent_infos, movie) if torrent_infos is not None else None
+            if torrent_infos is None:
                 better_language = False  # unknown is not "no French copy": never download a duplicate
             elif french_copy is not None:
                 # Added outside TorrSearch: that copy is the one we have (no more hunting).
@@ -1019,6 +1022,7 @@ class MonitorRunner:
         self._grabs = grabs
         self._verdicts = verdicts
         self._purge_notice = DailyNotice()  # "purge suspended" told at most once a day
+        self._retire_notice = DailyNotice()  # "VOSTFR removal suspended" told at most once a day
         self._purge_breaker = PurgeBreaker()  # stays off from one cycle to the next
         self._disk_notice = DailyNotice()  # "disk nearly full" told at most once a day
         self._tracker_notice = DailyNotice()  # "tracker unreachable" told at most once a day
@@ -1068,10 +1072,14 @@ class MonitorRunner:
                 notice=self._purge_notice,
                 breaker=self._purge_breaker,
             )
-            await retire_replaced_copies(
-                self._ctx.transmission, self._grabs, self._ctx.config, datetime.now(UTC),
-                library=self._library, series_library=self._series_library,
-            )
+            try:
+                await retire_replaced_copies(
+                    self._ctx.transmission, self._grabs, self._ctx.config, datetime.now(UTC),
+                    library=self._library, series_library=self._series_library,
+                    notifier=self._notifier, notice=self._retire_notice,
+                )
+            except Exception as exc:  # never lose the whole cycle to the clean-up
+                logger.warning("Retrait des anciennes VOSTFR echoue : %s", exc)
             feed = await fetch_feed(
                 self._ctx.config, self._ctx.search_service, self._library, self._series_library,
             )

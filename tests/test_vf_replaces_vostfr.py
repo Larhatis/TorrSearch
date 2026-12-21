@@ -71,16 +71,16 @@ class Search:
 
 
 class FakeTransmission:
-    def __init__(self, names=()):
+    def __init__(self, names=(), percent=100.0):
         self.added: list[str] = []
-        self.names = names
+        self.names, self.percent = names, percent
 
     async def add(self, url, download_dir=None):
         self.added.append(url)
 
     async def list_torrents(self):
         from torsearch.transmission.client import TorrentInfo
-        return [TorrentInfo(id=i, name=n, percent=100.0, status="seeding", down_rate=0, up_rate=0, size=1)
+        return [TorrentInfo(id=i, name=n, percent=self.percent, status="seeding", down_rate=0, up_rate=0, size=1)
                 for i, n in enumerate(self.names)]
 
 
@@ -198,3 +198,13 @@ async def test_french_episode_already_in_transmission_ends_the_series_hunt(tmp_p
     tx = FakeTransmission(names=["Severance.S01E01.MULTi.2160p.WEB-X.mkv"])
     records = await run_series_cycle(_cfg(), lib, search, tx, history, tmdb=FakeTmdb(), schedule=SearchSchedule())
     assert records == [] and search.calls == 0
+
+
+
+async def test_french_copy_without_year_or_dead_does_not_end_the_movie_hunt(tmp_path):
+    for names in (["Digger.MULTi.1080p.WEB-X.mkv"], ["Digger.2026.MULTi.1080p.WEB-X.mkv"]):
+        db, lib = _movie(tmp_path / str(len(names[0])), "Digger.2026.VOSTFR.1080p.WEB-DUDU")
+        tx = FakeTransmission(names=names, percent=0.0 if "2026.MULTi" in names[0] else 100.0)
+        search = Search([_res("Digger.2026.MULTi.1080p.WEB-GRP")])
+        await run_movie_cycle(_cfg(), lib, search, tx, MonitorHistory(db), schedule=SearchSchedule())
+        assert search.calls >= 1  # no year, or a copy that never started: keep looking
