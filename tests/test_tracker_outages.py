@@ -142,3 +142,20 @@ async def test_runner_no_tracker_warning_when_surveillance_is_off(tmp_path):
     await MonitorRunner(_ctx(enabled=False), MonitorHistory(tmp_path / "m.json"),
                         notifier=notifier).run_once()
     assert notifier.messages == []
+
+
+async def test_all_down_when_every_enabled_tracker_fails():
+    outages = TrackerOutages()
+    down1, down2 = Indexer("a", error=OSError("dns")), Indexer("b", error=OSError("dns"))
+    service = SearchService([down1, down2], outages=outages)
+    assert not service.all_down()
+    await service.search("dune", Category.MOVIES)
+    assert service.all_down()
+    down2.error = None
+    await service.search("dune", Category.MOVIES)
+    assert not service.all_down()  # one tracker answers: not "all down"
+
+
+def test_all_down_without_trackers_or_outage_store():
+    assert not SearchService([]).all_down()
+    assert not SearchService([Indexer("a")], outages=None).all_down()

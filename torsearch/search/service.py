@@ -46,6 +46,13 @@ class SearchService:
             for ix in self._indexers
         )
 
+    def all_down(self) -> bool:
+        """Whether every active tracker failed its last request (nothing could be found)."""
+        active = [ix for ix in self._indexers if ix.enabled]
+        return bool(active) and self._outages is not None and all(
+            self._outages.since(ix.name) is not None for ix in active
+        )
+
     async def search(self, query: str, category: Category = Category.ALL,
                      only: frozenset[str] | None = None) -> list[SearchResult]:
         deduped = await self._gather(query, category, only)
