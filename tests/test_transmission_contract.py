@@ -110,3 +110,13 @@ async def test_tracker_seeders_unknown_when_no_tracker_knows():
     assert info.tracker_seeders is None
     [bare] = await _client([Torrent(fields=RPC_FIELDS)]).list_torrents()  # field not sent
     assert bare.tracker_seeders is None
+
+
+async def test_done_date_is_read_and_zero_means_unknown():
+    done = ADDED + 3600
+    [info] = await _client([Torrent(fields={**RPC_FIELDS, "doneDate": done})]).list_torrents()
+    assert info.done_date == datetime.fromtimestamp(done, tz=UTC)
+    [info] = await _client([Torrent(fields={**RPC_FIELDS, "doneDate": 0})]).list_torrents()
+    assert info.done_date is None  # Transmission sometimes never sets it
+    [info] = await _client([Torrent(fields=RPC_FIELDS)]).list_torrents()
+    assert info.done_date is None

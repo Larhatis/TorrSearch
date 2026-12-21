@@ -57,6 +57,9 @@ class GrabRegistry:
         record = self.get(info_hash)
         return record is not None and record.origin == AUTO
 
+    def all(self) -> list[GrabRecord]:
+        return [GrabRecord.model_validate(data) for _key, data in self._c.items()]
+
     def forget(self, info_hash: str) -> None:
         self._c.delete(info_hash.strip().lower())
 

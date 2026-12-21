@@ -21,10 +21,22 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.16.0)
+## 2. État actuel (v0.17.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- Chantier 17 — retrait de l'ancienne VOSTFR (v0.17.0, spec
+  `docs/superpowers/specs/2026-12-21-chantier17-retrait-vostfr-design.md`) :
+  `monitor/retire.py` `retire_replaced_copies`, appelé après la purge à chaque cycle (erreurs
+  absorbées) : supprime **avec les fichiers** une VOSTFR quand une release française de la même
+  œuvre, envoyée après elle, est terminée depuis 2 h (`TorrentInfo.done_date`, champ `doneDate`),
+  toutes deux `auto` **et** ajoutées à Transmission à l'heure du registre
+  (`_sent_by_surveillance`), noms différents, épisodes tous couverts pour une série. Entrées du
+  registre sans cible (avant v0.12.0) attribuées par titre, strictement (film : sans épisode et
+  avec l'année ; série : épisodes et année ±1). Plus de 5 candidats ⇒ rien et notification
+  quotidienne. `GrabRegistry.all()`. Aussi (dry run en production : *L'Odyssée* téléchargée
+  deux fois en VF) : la chasse VF s'arrête si Transmission a déjà une copie française vivante
+  (`_french_movie_copy`, qui devient la release acquise ; épisodes français ôtés de la chasse).
 - Chantier 16 — la VF remplace la VOSTFR (v0.16.0, spec
   `docs/superpowers/specs/2026-12-21-chantier16-vf-remplace-vostfr-design.md`) : constat en
   production, 2 films sur 81 envois pris en VOSTFR restaient en VOSTFR. `decision.wants_better_language`
@@ -367,7 +379,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1047 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1066 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
