@@ -22,6 +22,7 @@ from torsearch.monitor.schedule import (
 from torsearch.monitor.stalled import DailyNotice, PurgeBreaker, handle_stalled_torrents
 from torsearch.monitor.verdicts import SearchVerdicts
 from torsearch.notifications.notifier import Notifier
+from torsearch.parser.release import parse_release
 from torsearch.redact import redact
 from torsearch.search.decision import (
     ReleaseRules,
@@ -31,6 +32,7 @@ from torsearch.search.decision import (
     select_best_movie_release,
     select_series_releases,
     select_series_replacements,
+    wants_better_language,
 )
 from torsearch.search.filters import ResultFilters, apply, detect_quality
 from torsearch.search.matcher import matches_query
@@ -461,6 +463,28 @@ def _movie_repack(movie, feed: list[SearchResult], profile, blacklist, now: date
     return None
 
 
+def _aware(when: datetime) -> datetime:
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+async def _grab_movie_in_french(config, movie, results, profile, blacklist, now, transmission, library, history,
+                                notifier, created, grabs, budget) -> bool:
+    """Send the best French release of a movie grabbed without French audio (old copy kept)."""
+    best = select_best_movie_release(
+        results, target_title=movie.title, target_original_title=movie.original_title,
+        target_year=movie.year, qualities=profile.qualities, min_seeders=profile.min_seeders,
+        blacklist=blacklist, max_size=profile.max_movie_size, rules=ReleaseRules.from_profile(profile),
+    )
+    if best is None or best.title == movie.grabbed_title:
+        return False
+    if replacement_reason(parse_release(best.title), movie.grabbed_title, _aware(movie.grabbed_at), now,
+                          profile.qualities, upgrades=False) != "language":
+        return False
+    logger.info("VF trouvee pour %s : %s (l'ancienne copie reste, voir Menage)", movie.title, best.title)
+    return await _grab_movie(config, movie, best, transmission, library, history, notifier, created, grabs,
+                             budget)
+
+
 async def run_movie_cycle(config, library, search_service, transmission, history,
                           notifier=None, jellyfin=None, blacklist=None,
                           feed: list[SearchResult] | None = None, schedule: SearchSchedule | None = None,
@@ -504,7 +528,10 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 await _grab_movie(config, movie, repack, transmission, library, history, notifier, created, grabs,
                                   budget)
                 continue
-        upgrade = not needs and profile.upgrades and movie.status == "grabbed"
+        better_language = (not needs and movie.status == "grabbed" and movie.grabbed_title is not None
+                           and movie.grabbed_at is not None
+                           and wants_better_language(movie.grabbed_title, _aware(movie.grabbed_at), now))
+        upgrade = not needs and movie.status == "grabbed" and (profile.upgrades or better_language)
         if not needs and not upgrade:
             continue
 
@@ -551,6 +578,12 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 logger.info("Film %s : %d resultat(s), aucun acceptable%s", queries[0], len(all_results),
                             f" ({too_big} au-dessus de la taille max)" if too_big else "")
         else:
+            if better_language and await _grab_movie_in_french(config, movie, all_results, profile, blacklist,
+                                                               now, transmission, library, history, notifier,
+                                                               created, grabs, budget):
+                continue
+            if not profile.upgrades:
+                continue
             # Upgrade: strictly better quality
             curr_q = detect_quality(movie.grabbed_title or "")
             best = select_best_movie_release(
@@ -728,9 +761,14 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             if orig_q != queries[0]:
                 queries.append(orig_q)
 
+        previous = _series_previous(series, records)
+        # Episodes grabbed without French audio: keep looking for their French version.
+        in_poor_language = any(wants_better_language(title, at, now) for title, at in previous.values())
+        hunting = not complete or in_poor_language
         sig = series_signature(series)
-        interval = series_interval([air_dates.get(ep) for ep in remaining or ()], date.today())
-        searched = not complete and _targeted_due(schedule, key, interval, now, feed, force, sig)
+        interval = (series_interval([air_dates.get(ep) for ep in remaining or ()], date.today())
+                    if not complete else timedelta(hours=24))
+        searched = hunting and _targeted_due(schedule, key, interval, now, feed, force, sig)
         if searched:
             logger.info("Recherche ciblee : serie %s", series.title)
             all_results = await _search_all(search_service, queries, Category.TV)
@@ -738,7 +776,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         else:
             # Complete series only watch the feed (PROPER/REPACK, upgrades).
             all_results = [r for r in feed or [] if parse_episodes(r.title)]
-            if fallback and not complete:
+            if fallback and hunting:
                 all_results += await _search_all(search_service, queries, Category.TV, only=fallback)
 
         folder = _folder_once(series, base_tv_dir, jellyfin, transmission)
@@ -781,7 +819,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             all_results,
             target_title=series.title,
             target_original_title=series.original_title,
-            previous=_series_previous(series, records),
+            previous=previous,
             taken=taken,
             now=now,
             qualities=profile.qualities,
@@ -794,7 +832,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         for r, covered in replacements:
             if covered & set(newly):
                 continue
-            logger.info("Remplacement (PROPER/REPACK ou upgrade) : %s", r.title)
+            logger.info("Remplacement (VF, PROPER/REPACK ou upgrade) : %s", r.title)
             choice = await folder()
             if await _grab_series_release(config, series, r, covered, transmission, history, notifier, created,
                                           grabs, budget, choice.path if choice else None):

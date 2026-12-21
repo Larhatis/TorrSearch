@@ -232,7 +232,7 @@ async def test_movie_cycle_respects_quality_profile(tmp_path):
 
 async def test_movie_cycle_skips_already_grabbed(tmp_path):
     lib = _lib(tmp_path)
-    lib.mark_grabbed(1, "old", MNOW)
+    lib.mark_grabbed(1, "Dune.2024.MULTi.old", MNOW)
     cfg = Config(monitor=MonitorConfig(enabled=True))
     out = await run_movie_cycle(cfg, lib, FakeSearch([_r("Dune.2024.MULTi.1080p", infohash="X")]),
                                 FakeTransmission(), MonitorHistory(tmp_path / "m.json"))
@@ -612,7 +612,7 @@ async def test_series_cycle_fetches_owned_once(tmp_path):
 async def test_movie_cycle_regrabs_failed_after_window(tmp_path):
     lib = _lib(tmp_path)
     now = datetime.now(UTC)
-    lib.mark_grabbed(1, "Dune.2024.old", now - timedelta(hours=72))  # grabbed long ago
+    lib.mark_grabbed(1, "Dune.2024.MULTi.old", now - timedelta(hours=72))  # grabbed long ago
     cfg = Config(monitor=MonitorConfig(enabled=True, regrab_hours=48))
     tr = FakeTransmission()
     jf = FakeJellyfin(owned={})  # not present in Jellyfin -> failed download
@@ -625,7 +625,7 @@ async def test_movie_cycle_regrabs_failed_after_window(tmp_path):
 async def test_movie_cycle_present_in_jellyfin_not_regrabbed(tmp_path):
     lib = _lib(tmp_path)
     now = datetime.now(UTC)
-    lib.mark_grabbed(1, "Dune.2024.old", now - timedelta(hours=72))
+    lib.mark_grabbed(1, "Dune.2024.MULTi.old", now - timedelta(hours=72))
     cfg = Config(monitor=MonitorConfig(enabled=True, regrab_hours=48))
     tr = FakeTransmission()
     jf = FakeJellyfin(owned={"movie:1": "jf1"})  # confirmed present
@@ -638,7 +638,7 @@ async def test_movie_cycle_present_in_jellyfin_not_regrabbed(tmp_path):
 async def test_movie_cycle_recent_grab_in_cooldown(tmp_path):
     lib = _lib(tmp_path)
     now = datetime.now(UTC)
-    lib.mark_grabbed(1, "Dune.2024.old", now - timedelta(hours=1))  # still downloading
+    lib.mark_grabbed(1, "Dune.2024.MULTi.old", now - timedelta(hours=1))  # still downloading
     cfg = Config(monitor=MonitorConfig(enabled=True, regrab_hours=48))
     tr = FakeTransmission()
     jf = FakeJellyfin(owned={})
@@ -651,7 +651,7 @@ async def test_movie_cycle_recent_grab_in_cooldown(tmp_path):
 async def test_movie_cycle_jellyfin_disabled_keeps_grabbed(tmp_path):
     lib = _lib(tmp_path)
     now = datetime.now(UTC)
-    lib.mark_grabbed(1, "Dune.2024.old", now - timedelta(hours=72))
+    lib.mark_grabbed(1, "Dune.2024.MULTi.old", now - timedelta(hours=72))
     cfg = Config(monitor=MonitorConfig(enabled=True, regrab_hours=48))
     tr = FakeTransmission()
     out = await run_movie_cycle(cfg, lib, FakeSearch([_r("Dune.2024.MULTi.1080p", infohash="X")]),
@@ -712,7 +712,7 @@ async def test_series_cycle_uses_the_real_client_failure_signal(tmp_path):
 async def test_movie_cycle_does_not_regrab_while_jellyfin_is_down(tmp_path):
     lib = _lib(tmp_path)
     now = datetime.now(UTC)
-    lib.mark_grabbed(1, "Dune.2024.old", now - timedelta(hours=72))
+    lib.mark_grabbed(1, "Dune.2024.MULTi.old", now - timedelta(hours=72))
     cfg = Config(monitor=MonitorConfig(enabled=True, regrab_hours=48))
     tr = FakeTransmission()
     jf = FakeJellyfin(down=True)

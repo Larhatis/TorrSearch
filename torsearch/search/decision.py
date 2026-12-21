@@ -393,6 +393,9 @@ REPACK_WINDOW = timedelta(days=14)
 # Episode upgrades only follow recent grabs: enabling the option must not re-download a
 # whole back catalogue (old files are not deleted).
 UPGRADE_WINDOW = timedelta(days=30)
+LANGUAGE_WINDOW = timedelta(days=365)  # a French version can come months after the VOSTFR
+_FRENCH_TIER = 2  # VF/VFQ and better (MULTi, VFF)
+_POOR_LANGUAGE_TIER = 3  # VOSTFR and worse (no language, VO)
 _REPACK_EDITIONS = ("proper", "repack")
 _GROUP_RE = re.compile(r"-([A-Za-z0-9]+)(?:\.(?:mkv|mp4|avi))?$")
 
@@ -401,6 +404,14 @@ def release_group(title: str) -> str | None:
     """Release group tag at the end of a title (``...-GRP``), if any."""
     m = _GROUP_RE.search(title.strip())
     return m.group(1) if m else None
+
+
+def wants_better_language(title: str, grabbed_at: datetime, now: datetime) -> bool:
+    """Whether a release grabbed without French audio is still worth replacing by a French one."""
+    return (
+        _get_lang_tier(parse_release(title).language) >= _POOR_LANGUAGE_TIER
+        and now - grabbed_at <= LANGUAGE_WINDOW
+    )
 
 
 def replacement_reason(
@@ -414,10 +425,17 @@ def replacement_reason(
     """Why ``candidate`` should replace an already grabbed release, or None.
 
     ``"repack"``: a PROPER/REPACK of a recent grab, same resolution and (when both are
-    tagged) same group. ``"upgrade"``: upgrades enabled, a grab of the last 30 days, and a
-    strictly better quality of the profile without a worse language.
+    tagged) same group. ``"language"``: a French release for a grab of the last year without
+    French audio (VOSTFR, no language), whatever the resolution and the upgrades option.
+    ``"upgrade"``: upgrades enabled, a grab of the last 30 days, and a strictly better quality
+    of the profile without a worse language.
     """
     previous = parse_release(previous_title)
+    if (
+        _get_lang_tier(candidate.language) <= _FRENCH_TIER
+        and wants_better_language(previous_title, previous_at, now)
+    ):
+        return "language"
     if (
         candidate.edition in _REPACK_EDITIONS
         and previous.edition not in _REPACK_EDITIONS
