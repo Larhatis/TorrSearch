@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from torsearch.library.episodes import parse_episodes
 from torsearch.monitor.grabs import AUTO
 from torsearch.monitor.history import MonitorRecord
+from torsearch.search.decision import wants_better_language
 
 logger = logging.getLogger(__name__)
 
@@ -193,7 +194,7 @@ async def handle_stalled_torrents(
 
         # 3-4. Hunt the work again at once: the registry target says which one it was (the
         # tracker title and the Transmission name usually differ); titles are the fallback.
-        _unmark_purged(t, record, library, series_library)
+        _unmark_purged(t, record, library, series_library, history, now)
 
         # 5. Forget the grab in the history (no cooldown for a dead download)
         if history is not None and hasattr(history, "remove_where"):
@@ -230,15 +231,23 @@ def _target(record) -> tuple[str, int] | None:
     return None
 
 
-def _unmark_purged(t, record, library, series_library) -> None:
-    """Put the purged torrent's movie or episodes back to "wanted"."""
+def _unmark_purged(t, record, library, series_library, history=None, now: datetime | None = None) -> None:
+    """Put the purged torrent's movie or episodes back to "wanted".
+
+    A movie with an earlier grab still in the history (a VOSTFR replaced by a French release)
+    goes back to that copy instead: it is still on disk, and "wanted" would send another one.
+    """
     target = _target(record)
     if target and target[0] == "movie" and library is not None:
         movie = library.get(target[1])
         # Only when this torrent still owns the movie: an upgrade, a PROPER or a manual
         # download may have replaced it meanwhile.
         if movie is not None and movie.status == "grabbed" and _same_title(movie.grabbed_title, record.title):
-            library.unmark_grabbed(target[1])
+            earlier = _earlier_movie_grab(history, movie, record.title, now or datetime.now(UTC))
+            if earlier is not None:
+                library.mark_grabbed(target[1], earlier.title, earlier.at)
+            else:
+                library.unmark_grabbed(target[1])
         return
     if target and target[0] == "tv" and series_library is not None:
         series = series_library.get(target[1])
@@ -258,6 +267,21 @@ def _unmark_purged(t, record, library, series_library) -> None:
         for s in series_library.list():
             if match_media_title(rel, target_title=s.title, target_original_title=s.original_title, is_series=True):
                 _unmark_series_episodes(series_library, s, t.name)
+
+
+def _earlier_movie_grab(history, movie, purged_title: str, now: datetime) -> MonitorRecord | None:
+    """The VOSTFR copy a purged French replacement of ``movie`` was meant to supersede, if any."""
+    if history is None or not hasattr(history, "records"):
+        return None
+    search = f"{movie.title} ({movie.year})"
+    others = [r for r in history.records()
+              if r.kind == "grabbed" and r.search == search and not _same_title(r.title, purged_title)]
+    latest = max(others, key=lambda r: r.at if r.at.tzinfo else r.at.replace(tzinfo=UTC), default=None)
+    if latest is None:
+        return None
+    at = latest.at if latest.at.tzinfo else latest.at.replace(tzinfo=UTC)
+    # Only the copy a French replacement was meant to supersede: an older failed grab is not "there".
+    return latest if wants_better_language(latest.title, at, now) else None
 
 
 def _same_title(a: str | None, b: str | None) -> bool:
