@@ -13,6 +13,9 @@ from torsearch.search.matcher import match_media_title, normalize_title, strip_a
 
 logger = logging.getLogger(__name__)
 
+# Jellyfin also returns its collections (BoxSet), whatever IncludeItemTypes asks for.
+_MEDIA_TYPES = {"Movie": "movie", "Series": "tv"}
+
 
 @dataclass(frozen=True)
 class JellyfinItem:
@@ -98,7 +101,9 @@ class JellyfinClient:
             response.raise_for_status()
             items: list[JellyfinItem] = []
             for item in response.json().get("Items", []):
-                media_type = "movie" if item.get("Type") == "Movie" else "tv"
+                media_type = _MEDIA_TYPES.get(item.get("Type"))
+                if media_type is None:
+                    continue
                 tmdb = (item.get("ProviderIds") or {}).get("Tmdb")
                 year = item.get("ProductionYear")
                 orig = item.get("OriginalTitle")
@@ -217,7 +222,9 @@ class JellyfinClient:
             response.raise_for_status()
             items: list[JellyfinItem] = []
             for item in response.json().get("Items", []):
-                media_type = "movie" if item.get("Type") == "Movie" else "tv"
+                media_type = _MEDIA_TYPES.get(item.get("Type"))
+                if media_type is None:
+                    continue
                 tmdb = (item.get("ProviderIds") or {}).get("Tmdb")
                 year = item.get("ProductionYear")
                 orig = item.get("OriginalTitle")

@@ -443,3 +443,16 @@ async def test_double_episode_file_covers_all_its_episodes():
             {"ParentIndexNumber": 1, "IndexNumber": 5, "IndexNumberEnd": 1},  # nonsense: itself only
         ]}))
         assert await c.episodes_or_none("s1") == {"S01E01", "S01E02", "S01E03", "S01E05"}
+
+
+async def test_jellyfin_collections_are_not_series():
+    # Jellyfin answers with its own collections too, whatever IncludeItemTypes asks for. Their
+    # TMDB id is a saga's: read as a series, it could be the id of a real, unrelated show.
+    c = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    rows = {"Items": [*SAMPLE["Items"], {"Id": "box", "Type": "BoxSet", "Name": "Dune - Saga",
+                                         "ProviderIds": {"Tmdb": "726871"}}]}
+    with respx.mock:
+        respx.get("http://jelly/Items").mock(return_value=httpx.Response(200, json=rows))
+        assert "box" not in [i.id for i in await c.items_or_none() or []]
+        assert "tv:726871" not in await c.owned()
+        assert "box" not in [i.id for i in await c.search_items("dune")]

@@ -21,10 +21,13 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.18.0)
+## 2. État actuel (v0.18.1)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.18.1 — Jellyfin renvoie aussi ses collections (`BoxSet`) malgré `IncludeItemTypes` ; elles
+  passaient pour des séries (37 « non verifiees » en production), avec l'id TMDB d'une saga.
+  `_MEDIA_TYPES` ne garde que `Movie` et `Series`.
 - Chantier 18 — compléter ma bibliothèque (v0.18.0, spec
   `docs/superpowers/specs/2026-12-22-chantier18-completer-bibliotheque-design.md`) :
   `/discover/complete` (admin, lien « Completer » de Découvrir) liste les films manquants des sagas
@@ -389,7 +392,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1107 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1108 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
