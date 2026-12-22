@@ -168,6 +168,7 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
         "seasons": enriched_seasons,
         "total_series_episodes": total_series_episodes,
         "total_series_acquired": total_series_acquired,
+        "facts": tmdb_details,
         "owned_jf": jf_item_id,
         "jellyfin_url": ctx.jellyfin.base_url,
     }

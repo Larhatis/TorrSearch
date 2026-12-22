@@ -17,8 +17,8 @@ from torsearch.web.routes import create_app
 class FakeTmdb:
     enabled = True
 
-    async def trending(self):
-        return [MediaResult(tmdb_id=603, media_type="movie", title="The Matrix",
+    async def trending(self, media_type="all", page=1):
+        return [] if media_type == "tv" else [MediaResult(tmdb_id=603, media_type="movie", title="The Matrix",
                             year="1999", overview="", poster_path="/p.jpg")]
 
     async def search(self, q):

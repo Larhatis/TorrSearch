@@ -24,6 +24,7 @@
         {% if m.original_title and m.original_title != m.title %}
         <div class="text-xs text-slate-400 mb-2 italic">Titre original : {{ m.original_title }}</div>
         {% endif %}
+        {% include "partials/media_facts.html" %}
         <div class="mt-2 text-sm text-slate-300 leading-relaxed max-h-48 overflow-y-auto pr-1">
           {% if m.overview %}
           {{ m.overview }}

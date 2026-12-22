@@ -53,6 +53,7 @@ async def movie_detail(request: Request, tmdb_id: int):
             "grabbed_title": movie.grabbed_title if movie else None,
             "grabbed_at": movie.grabbed_at if movie else None,
         },
+        "facts": tmdb_details,
         "owned_jf": jf_item_id,
         "jellyfin_url": ctx.jellyfin.base_url,
     }

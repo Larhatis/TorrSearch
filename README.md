@@ -30,7 +30,7 @@ se configure entièrement au clic et s'intègre à ton serveur Jellyfin.
 | Domaine | Détail |
 | --- | --- |
 | Recherche | Multi-trackers **Torznab** en parallèle, résultats fusionnés et dédoublonnés, avec filtres et tri (seeders, taille, qualité, exclusion de mots). |
-| Découverte | **TMDB** : tendances au chargement et recherche par vrai titre (affiches), puis les torrents en un clic. |
+| Découverte | **TMDB** : tendances au chargement et recherche par vrai titre (affiches), note, durée, bande-annonce et plateformes françaises, puis les torrents en un clic. |
 | Bibliothèque | **Films & Séries** (Radarr-lite + Sonarr-lite) : marque un titre « voulu », l'app récupère automatiquement le film ou chaque nouvel épisode dès qu'une release conforme au profil de qualité apparaît. |
 | Jellyfin | Marque ce que tu possèdes déjà (« Dans Jellyfin ») et ouvre la lecture d'un clic ; Jellyfin reste ton serveur média. |
 | Surveillance | Recherches sauvegardées qui tournent en tâche de fond et grabbent (ou signalent) les nouveautés. Le flux **RSS** de chaque tracker est lu une fois par cycle ; les recherches ciblées ne sont relancées que lorsqu'elles sont utiles (plus souvent juste après la diffusion d'un épisode). Les **PROPER/REPACK** et, en option, les meilleures qualités remplacent automatiquement une release récente. |

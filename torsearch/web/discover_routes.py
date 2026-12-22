@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
+from typing import Literal
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 
 from torsearch.models import MediaResult
@@ -26,16 +28,38 @@ def _state(request: Request) -> tuple[set[str], set[str]]:
     return in_library, requested
 
 
-async def _get_trending(tmdb, media_type: str) -> list[MediaResult]:
-    try:
-        return await tmdb.trending(media_type=media_type)
-    except TypeError:
-        all_media = await tmdb.trending()
-        if media_type == "movie":
-            return [m for m in all_media if m.media_type == "movie"]
-        if media_type in ("tv", "series"):
-            return [m for m in all_media if m.media_type == "tv"]
-        return all_media
+_PAGE_SIZE, _LAST_PAGE = 20, 500  # TMDB's own limits
+Source = Literal["trending", "search", "browse", "upcoming"]
+Kind = Literal["movie", "tv"]
+
+
+async def _fetch(tmdb, source: Source, kind: Kind, page: int = 1, q: str = "", genre: str = "",
+                 year: str = "") -> tuple[list[MediaResult], str | None]:
+    """A page of a list, and the address of the next one (``None`` on the last page)."""
+    if source == "trending":
+        items = await tmdb.trending(kind, page=page)
+    elif source == "search":
+        items = await tmdb.search_type(kind, q, page=page)
+    elif source == "upcoming":
+        items = await tmdb.upcoming(page=page)
+    else:
+        items = await tmdb.discover(kind, genre_id=_genre(genre), year=_year(year), page=page)
+    if len(items) < _PAGE_SIZE or page >= _LAST_PAGE:
+        return items, None
+    params = {"source": source, "type": kind, "page": page + 1, "q": q, "genre": genre, "year": year}
+    return items, _more_url(params)
+
+
+def _more_url(params: dict) -> str:
+    return "/discover/more?" + urlencode({k: v for k, v in params.items() if v})
+
+
+def _genre(value: str) -> int | None:
+    return int(value) if value.isdecimal() else None
+
+
+def _year(value: str) -> int | None:
+    return int(value) if value.isdecimal() and len(value) == 4 else None
 
 
 @discover_router.get("/discover", response_class=HTMLResponse)
@@ -70,11 +94,10 @@ async def discover_genre_options(request: Request, type: str = "movie"):
 
 @discover_router.get("/discover/browse", response_class=HTMLResponse)
 async def discover_browse(request: Request, type: str = "movie", genre: str = "", year: str = ""):
-    kind = "tv" if type == "tv" else "movie"
-    genre_id = int(genre) if genre.isdigit() else None
-    year_val = int(year) if year.isdigit() and len(year) == 4 else None
+    kind: Kind = "tv" if type == "tv" else "movie"
+    genre_id, year_val = _genre(genre), _year(year)
     tmdb = request.app.state.ctx.tmdb
-    items = await tmdb.discover(kind, genre_id=genre_id, year=year_val)
+    items, more = await _fetch(tmdb, "browse", kind, genre=genre, year=year)
     names = dict(await tmdb.genres(kind)) if genre_id else {}
     label = "Series" if kind == "tv" else "Films"
     parts = [label]
@@ -83,13 +106,13 @@ async def discover_browse(request: Request, type: str = "movie", genre: str = ""
     if year_val:
         parts.append(str(year_val))
     icon = "ti-device-tv" if kind == "tv" else "ti-movie"
-    return await _sections(request, [(" · ".join(parts), icon, items)], "Rien ne correspond a ces filtres.")
+    return await _sections(request, [(" · ".join(parts), icon, items, more)], "Rien ne correspond a ces filtres.")
 
 
 @discover_router.get("/discover/upcoming", response_class=HTMLResponse)
 async def discover_upcoming(request: Request):
-    items = await request.app.state.ctx.tmdb.upcoming()
-    return await _sections(request, [("Bientot au cinema en France", "ti-calendar-event", items)],
+    items, more = await _fetch(request.app.state.ctx.tmdb, "upcoming", "movie")
+    return await _sections(request, [("Bientot au cinema en France", "ti-calendar-event", items, more)],
                            "Aucune sortie annoncee pour le moment.")
 
 
@@ -123,23 +146,25 @@ async def discover_for_you(request: Request):
             if key not in seen:
                 seen.add(key)
                 fresh.append(m)
-        sections.append((f"Parce que tu as ajoute « {item.title} »", "ti-sparkles", fresh[:_FOR_YOU_PER_SEED]))
+        sections.append((f"Parce que tu as ajoute « {item.title} »", "ti-sparkles", fresh[:_FOR_YOU_PER_SEED], None))
     return await _sections(request, sections, "Pas de nouvelle suggestion : tu as deja tout !")
 
 
-@discover_router.get("/discover/search", response_class=HTMLResponse)
-async def discover_search(request: Request, q: str = "", tab: str = "all"):
+async def _by_kind(request: Request, source: Source, tab: str, q: str = ""):
+    """Movies and series of a list, each with its own next page."""
     ctx = request.app.state.ctx
-    media = await ctx.tmdb.search(q) if q.strip() else []
+    wanted: list[Kind] = ["movie"] if tab == "movie" else ["tv"] if tab in ("tv", "series") else ["movie", "tv"]
+    if source == "search" and not q:
+        wanted = []
+    pages = await asyncio.gather(*(_fetch(ctx.tmdb, source, kind, q=q) for kind in wanted))
+    groups = [(kind, items, more) for kind, (items, more) in zip(wanted, pages, strict=True) if items]
+    if source == "search":  # "Breaking Bad" is a series: do not bury it under namesake movies
+        groups.sort(key=lambda g: g[1][0].votes, reverse=True)
     in_library, requested = _state(request)
-    movies = [m for m in media if m.media_type == "movie"]
-    series = [m for m in media if m.media_type == "tv"]
     return templates.TemplateResponse(
         request, "partials/media_results.html",
         {
-            "movies": movies,
-            "series": series,
-            "media": media,
+            "groups": groups,
             "query": q,
             "tab": tab,
             "owned": await ctx.jellyfin.owned(),
@@ -150,35 +175,30 @@ async def discover_search(request: Request, q: str = "", tab: str = "all"):
     )
 
 
+@discover_router.get("/discover/search", response_class=HTMLResponse)
+async def discover_search(request: Request, q: str = "", tab: str = "all"):
+    return await _by_kind(request, "search", tab, q.strip())
+
+
 @discover_router.get("/discover/trending", response_class=HTMLResponse)
 async def discover_trending(request: Request, tab: str = "all"):
+    return await _by_kind(request, "trending", tab)
+
+
+@discover_router.get("/discover/more", response_class=HTMLResponse)
+async def discover_more(request: Request, source: Source, type: Kind = "movie",
+                        page: int = Query(ge=2, le=_LAST_PAGE), q: str = "", genre: str = "", year: str = ""):
+    """The next cards of a list, in place of its « Voir plus » button."""
     ctx = request.app.state.ctx
+    items, more = await _fetch(ctx.tmdb, source, type, page, q, genre, year)
+    if not items:  # the end, or TMDB failing: the same page can be asked again
+        params = {"source": source, "type": type, "page": page, "q": q, "genre": genre, "year": year}
+        more = _more_url(params)
     in_library, requested = _state(request)
-    if tab == "movie":
-        movies = await _get_trending(ctx.tmdb, "movie")
-        series = []
-    elif tab in ("tv", "series"):
-        movies = []
-        series = await _get_trending(ctx.tmdb, "tv")
-    else:
-        movies, series = await asyncio.gather(
-            _get_trending(ctx.tmdb, "movie"),
-            _get_trending(ctx.tmdb, "tv"),
-        )
-    return templates.TemplateResponse(
-        request, "partials/media_results.html",
-        {
-            "movies": movies,
-            "series": series,
-            "media": movies + series,
-            "query": "",
-            "tab": tab,
-            "owned": await ctx.jellyfin.owned(),
-            "jellyfin_url": ctx.jellyfin.base_url,
-            "in_library": in_library,
-            "requested": requested,
-        },
-    )
+    return templates.TemplateResponse(request, "partials/media_more.html", {
+        "items": items, "more": more, "owned": await ctx.jellyfin.owned(), "jellyfin_url": ctx.jellyfin.base_url,
+        "in_library": in_library, "requested": requested,
+    })
 
 
 async def _get_details(tmdb, media_type: str, tmdb_id: int) -> MediaResult | None:
@@ -215,6 +235,7 @@ async def discover_modal(request: Request, media_type: str, tmdb_id: int):
         "partials/media_detail_modal.html",
         {
             "m": m,
+            "facts": m,
             "in_library": key in in_library,
             "owned_jf": owned.get(key),
             "jellyfin_url": ctx.jellyfin.base_url,

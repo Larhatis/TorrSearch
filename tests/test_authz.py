@@ -38,7 +38,7 @@ class FakeTransmission:
 class FakeTmdb:
     enabled = True
 
-    async def trending(self):
+    async def trending(self, media_type="all", page=1):
         return []
 
     async def search(self, q):

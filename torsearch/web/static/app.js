@@ -116,6 +116,17 @@
     if (radio) radio.checked = true;
   });
 
+  // "Voir plus": TMDB repeats some titles from one page to the next.
+  document.addEventListener('htmx:afterSwap', function () {
+    document.querySelectorAll('[data-card-grid]').forEach(function (grid) {
+      var seen = {};
+      grid.querySelectorAll('[data-card]').forEach(function (card) {
+        if (seen[card.dataset.card]) card.remove();
+        seen[card.dataset.card] = true;
+      });
+    });
+  });
+
   // Broken poster -> drop the <img> so the placeholder icon shows. Error events don't
   // bubble, hence the capture phase.
   document.addEventListener('error', function (event) {

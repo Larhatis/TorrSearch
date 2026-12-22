@@ -14,6 +14,9 @@ NOW = datetime(2026, 6, 21, tzinfo=UTC)
 class FakeTmdb:
     enabled = True
 
+    async def search_type(self, media_type, query, page=1):
+        return [m for m in await self.search(query) if m.media_type == media_type]
+
     async def search(self, query):
         return [
             MediaResult(tmdb_id=1399, media_type="tv", title="Game of Thrones", year="2011",

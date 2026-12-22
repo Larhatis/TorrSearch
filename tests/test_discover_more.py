@@ -25,11 +25,11 @@ class Tmdb:
     async def genres(self, kind):
         return [(28, "Action")] if kind == "movie" else [(18, "Drame tele")]
 
-    async def discover(self, kind, genre_id=None, year=None):
+    async def discover(self, kind, genre_id=None, year=None, page=1):
         self.calls.append(("discover", kind, genre_id, year))
         return [_m(100, kind)]
 
-    async def upcoming(self):
+    async def upcoming(self, page=1):
         return [_m(200, title="Avatar 3")]
 
     async def recommendations(self, kind, tmdb_id):

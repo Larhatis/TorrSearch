@@ -1,0 +1,6 @@
+{% from "partials/media_cards.html" import cards with context %}
+{% if items %}{{ cards(items, more) }}{% else %}
+<div class="col-span-full py-3 text-center text-xs text-slate-500">Rien de plus pour le moment.
+  <button hx-get="{{ more }}" hx-target="closest div" hx-swap="outerHTML" class="ml-1 font-semibold text-slate-300 underline hover:text-emerald-400">Reessayer</button>
+</div>
+{% endif %}

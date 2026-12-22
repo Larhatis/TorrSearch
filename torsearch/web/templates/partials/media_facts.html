@@ -1,0 +1,20 @@
+{# Rating, length, trailer and French platforms of a title. ``facts``: a MediaResult, or none when TMDB is silent. #}
+{% if facts and (facts.rating_label or facts.runtime_label or facts.trailer_url or facts.platforms is not none) %}
+<div class="mt-2 space-y-2 text-xs text-slate-300">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+    {% if facts.rating_label %}<span title="{{ facts.votes }} votes sur TMDB"><i class="ti ti-star text-amber-400"></i> <strong>{{ facts.rating_label }}</strong>/10</span>{% endif %}
+    {% if facts.runtime_label %}<span><i class="ti ti-clock text-slate-500"></i> {{ facts.runtime_label }}</span>{% endif %}
+    {% if facts.trailer_url %}<a href="{{ facts.trailer_url }}" target="_blank" rel="noopener noreferrer"
+       class="flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 font-semibold text-slate-200 hover:border-slate-500"><i class="ti ti-brand-youtube text-red-400"></i> Bande-annonce</a>{% endif %}
+  </div>
+  {% if facts.platforms %}
+  <div class="flex flex-wrap items-center gap-1.5">
+    <span class="text-slate-400">Deja sur</span>
+    {% for name in facts.platforms %}<span class="rounded bg-sky-500/15 px-2 py-0.5 font-medium text-sky-300">{{ name }}</span>{% endfor %}
+    <span class="text-[10px] text-slate-500">France, d'apres JustWatch</span>
+  </div>
+  {% elif facts.platforms is not none %}
+  <div class="text-slate-500">Sur aucune plateforme par abonnement en France, d'apres JustWatch.</div>
+  {% endif %}
+</div>
+{% endif %}
