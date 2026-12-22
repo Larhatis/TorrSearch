@@ -115,10 +115,6 @@ async def _port_status(transmission, timeout: float) -> ServiceStatus | None:
     )
 
 
-async def _none() -> None:
-    return None
-
-
 async def _disks_status(ctx, timeout: float) -> ServiceStatus:
     disks = await _probe("Disques", _disks_check(ctx), timeout)
     if disks.state == "ok" and disks.message == "OK":
@@ -143,7 +139,7 @@ async def check_all(ctx, timeout: float = 12.0) -> list[ServiceStatus]:
             checks.append(_probe(ix.name, indexer.test(), timeout))
         else:
             checks.append(_fixed(ServiceStatus(name=ix.name, state="off", message="Désactivé")))
-    if ctx.jellyfin.enabled and any(config.paths.by_category.values()) and hasattr(ctx.jellyfin, "library_folders"):
+    if ctx.jellyfin.enabled and any(config.paths.by_category.values()):
         checks.append(_probe("Dossiers", _folders_check(ctx), timeout))
     if config.notifications:
         n = len(config.notifications)
@@ -154,8 +150,8 @@ async def check_all(ctx, timeout: float = 12.0) -> list[ServiceStatus]:
         # Only Transmission sees the disks and the port: measured once it is known to answer,
         # in parallel (the port test waits for an outside service), shown right after it.
         port, disks = await asyncio.gather(
-            _port_status(ctx.transmission, timeout) if hasattr(ctx.transmission, "port_open") else _none(),
-            _disks_status(ctx, timeout) if hasattr(ctx.transmission, "free_space") else _none(),
+            _port_status(ctx.transmission, timeout),
+            _disks_status(ctx, timeout),
         )
         statuses[1:1] = [s for s in (port, disks) if s is not None]
     return statuses

@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime
 
+from fakes import TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.context import AppContext
@@ -30,7 +31,7 @@ def test_build_ics_is_valid_and_escaped():
     assert len(uids) == 1 and uids == re.findall(r"UID:(.+)\r\n", build_ics(entries))  # stable
 
 
-class Tmdb:
+class Tmdb(TmdbBase):
     enabled = True
 
     async def seasons(self, tv_id):

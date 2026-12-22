@@ -10,9 +10,10 @@ matching bug: nothing is removed and the owner is told once a day.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from torsearch.library.episodes import parse_episodes
+from torsearch.models import as_utc
 from torsearch.monitor.grabs import GrabRecord
 from torsearch.monitor.stalled import DailyNotice, _sent_by_surveillance
 from torsearch.parser.release import parse_release
@@ -24,10 +25,6 @@ logger = logging.getLogger(__name__)
 
 RETIRE_AFTER = timedelta(hours=2)
 MAX_RETIRES_PER_CYCLE = 5
-
-
-def _aware(when: datetime) -> datetime:
-    return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
 def _episodes(title: str) -> set[str]:
@@ -96,7 +93,7 @@ def _candidates(torrents: dict[str, TorrentInfo], grabs, now: datetime, library,
             if parse_release(old.title).language != "vostfr" or bool(parse_episodes(old.title)) != is_series:
                 continue
             newer = [(r, t) for r, t in french
-                     if _aware(r.added_at) > _aware(old.added_at)
+                     if as_utc(r.added_at) > as_utc(old.added_at)
                      and t.name.strip().lower() != old_t.name.strip().lower()]
             if not newer:
                 continue

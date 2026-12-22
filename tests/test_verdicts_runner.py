@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+from fakes import JellyfinBase, SearchBase, TmdbBase, TransmissionBase
+
 from torsearch.config import Config, LibraryConfig, MonitorConfig
 from torsearch.library.movies import MovieLibrary
 from torsearch.library.series import SeriesLibrary
@@ -19,7 +21,7 @@ def _r(title, infohash, size=GB, seeders=10):
                         infohash=infohash)
 
 
-class Search:
+class Search(SearchBase):
     def __init__(self, results):
         self.results = results
 
@@ -27,7 +29,7 @@ class Search:
         return list(self.results)
 
 
-class Transmission:
+class Transmission(TransmissionBase):
     def __init__(self, free=None, add_error=False, list_error=False):
         self.free, self.add_error, self.list_error = free, add_error, list_error
         self.added = []
@@ -47,7 +49,7 @@ class Transmission:
         return []
 
 
-class Jellyfin:
+class Jellyfin(JellyfinBase):
     def __init__(self, down=False):
         self.enabled, self.down = True, down
 
@@ -60,7 +62,7 @@ class Jellyfin:
         return set()
 
 
-class Tmdb:
+class Tmdb(TmdbBase):
     enabled = True
 
     def __init__(self, episodes):
@@ -179,10 +181,8 @@ def test_build_app_exposes_verdicts_kept_in_the_database(tmp_path):
     from torsearch import main
 
     d = tmp_path / "data"
-    kwargs = {"settings_path": str(d / "settings.json"), "bootstrap_config_path": str(tmp_path / "none.yaml"),
-              "monitor_path": str(d / "monitor.json"), "library_path": str(d / "library.json"),
-              "series_path": str(d / "series.json"), "users_path": str(d / "users.json"),
-              "requests_path": str(d / "requests.json"), "db_path": str(d / "torsearch.db")}
+    kwargs = {"bootstrap_config_path": str(tmp_path / "none.yaml"),
+              "db_path": str(d / "torsearch.db")}
     main.build_app(**kwargs).state.verdicts.block("movie:1", "disk", NOW)
     assert main.build_app(**kwargs).state.verdicts.get("movie:1").blocked == "disk"
 

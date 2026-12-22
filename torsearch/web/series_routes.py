@@ -21,13 +21,9 @@ async def series_remove(request: Request, tmdb_id: int):
     series_library = request.app.state.series_library
     if series_library:
         series_library.remove(tmdb_id)
-    target = request.headers.get("HX-Target", "")
-    if target == "series-detail-view":
-        return await _render_series_detail_response(
-            request, tmdb_id, template_name="partials/series_detail_content.html"
-        )
-    items = series_library.list() if series_library else []
-    return templates.TemplateResponse(request, "partials/series_list.html", {"series": items})
+    return await _render_series_detail_response(
+        request, tmdb_id, template_name="partials/series_detail_content.html"
+    )
 
 
 async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
@@ -55,12 +51,12 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
     owned = await ctx.jellyfin.owned()
     jf_item_id = owned.get(f"tv:{tmdb_id}")
     jf_enabled = getattr(ctx.jellyfin, "enabled", False)
-    if not jf_item_id and jf_enabled and hasattr(ctx.jellyfin, "find_matching"):
+    if not jf_item_id and jf_enabled:
         match = await ctx.jellyfin.find_matching(title)
         if match and getattr(match, "media_type", None) == "tv":
             jf_item_id = match.id
 
-    if jf_item_id and hasattr(ctx.jellyfin, "episodes"):
+    if jf_item_id:
         jellyfin_episodes = await ctx.jellyfin.episodes(jf_item_id)
     else:
         jellyfin_episodes = set()

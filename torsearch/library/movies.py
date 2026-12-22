@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 
@@ -9,19 +8,8 @@ from torsearch.models import WantedMovie
 
 
 class MovieLibrary:
-    def __init__(self, source: Collection | str | Path, migrate_from: str | Path | None = None):
+    def __init__(self, source: Collection | str | Path):
         self._c = as_collection(source, "movies")
-        if migrate_from is not None:
-            self._migrate(Path(migrate_from))
-
-    def _migrate(self, path: Path) -> None:
-        if not path.exists() or not self._c.is_empty():
-            return
-        try:
-            items = json.loads(path.read_text())
-        except (OSError, ValueError):
-            return
-        self._c.replace_all([(str(m["tmdb_id"]), m) for m in items if "tmdb_id" in m])
 
     def list(self) -> list[WantedMovie]:
         return [WantedMovie.model_validate(d) for d in self._c.all()]

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -15,7 +16,7 @@ from torsearch.web.auth import AuthSettings
 from torsearch.web.routes import create_app
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
     details = None
 
@@ -30,7 +31,7 @@ class FakeTmdb:
         return self.details
 
 
-class FakeJellyfin:
+class FakeJellyfin(JellyfinBase):
     base_url = ""
     enabled = False
 
@@ -38,7 +39,7 @@ class FakeJellyfin:
         return {}
 
 
-class FakeCtx:
+class FakeCtx(CtxBase):
     def __init__(self):
         self.search_service = SearchService([])
         self.transmission = None

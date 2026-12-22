@@ -20,7 +20,6 @@ def test_parse_first_item_fields():
     assert r.source == "tracker1"
     assert r.category == Category.MOVIES
     assert r.download_url == "magnet:?xt=urn:btih:AAAA1111"
-    assert r.is_magnet is True
     assert r.infohash == "AAAA1111"
     assert r.info_url == "https://tracker1.example/details/111"
 
@@ -32,7 +31,6 @@ def test_parse_second_item_uses_enclosure_size_and_direct_leechers():
     assert r.leechers == 8
     assert r.category == Category.TV
     assert r.download_url == "https://tracker1.example/download/222.torrent"
-    assert r.is_magnet is False
     assert r.info_url == "https://tracker1.example/details/222"
 
 

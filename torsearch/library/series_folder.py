@@ -96,7 +96,7 @@ def _legacy_folder(base_dir: str, series: WantedSeries) -> str:
 
 async def _jellyfin_paths(series: WantedSeries, jellyfin) -> list[tuple[str, int]] | None:
     """Jellyfin's folders for the show; None when Jellyfin is off or did not answer."""
-    if jellyfin is None or not getattr(jellyfin, "enabled", False) or not hasattr(jellyfin, "series_paths"):
+    if jellyfin is None or not getattr(jellyfin, "enabled", False):
         return None
     try:
         return await jellyfin.series_paths(series.tmdb_id)
@@ -118,7 +118,7 @@ async def _from_transmission(series: WantedSeries, base_dir: str, transmission, 
                              strict: bool = False) -> str | None:
     """The folder a torrent of the show sits in; with ``strict``, None when two folders match."""
     if torrents is None:
-        if transmission is None or not hasattr(transmission, "list_torrents"):
+        if transmission is None:
             return None
         try:
             torrents = await transmission.list_torrents()
@@ -139,13 +139,6 @@ async def _from_transmission(series: WantedSeries, base_dir: str, transmission, 
     if strict and len(folders) > 1:
         return None  # two folders for a show without TMDB id (Shogun 1980 / 2024): never guess
     return folders.most_common(1)[0][0] if folders else None
-
-
-async def find_series_folder(series: WantedSeries, base_dir: str, jellyfin=None, transmission=None) -> str | None:
-    """Where the show already lives: Jellyfin first (exact TMDB id), then Transmission."""
-    paths = await _jellyfin_paths(series, jellyfin)
-    return (_from_jellyfin(paths, base_dir) if paths else None) or \
-        await _from_transmission(series, base_dir, transmission)
 
 
 def _remembered(series: WantedSeries, base_dir: str) -> str | None:
@@ -177,7 +170,7 @@ async def choose_series_folder(series: WantedSeries, base_dir: str | None, jelly
 
 def remember_folder(series_library, series: WantedSeries, choice: FolderChoice | None) -> None:
     """Store the folder on the series after a successful send (when worth remembering)."""
-    if choice is None or not choice.remember or series_library is None or not hasattr(series_library, "set_folder"):
+    if choice is None or not choice.remember or series_library is None:
         return
     if (series.folder or "").rstrip("/") != choice.path:
         series_library.set_folder(series.tmdb_id, choice.path)
@@ -185,7 +178,7 @@ def remember_folder(series_library, series: WantedSeries, choice: FolderChoice |
 
 
 async def _jellyfin_shows(jellyfin) -> list | None:
-    if jellyfin is None or not getattr(jellyfin, "enabled", False) or not hasattr(jellyfin, "series_list"):
+    if jellyfin is None or not getattr(jellyfin, "enabled", False):
         return None
     try:
         return await jellyfin.series_list()

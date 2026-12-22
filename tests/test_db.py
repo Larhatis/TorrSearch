@@ -37,14 +37,6 @@ def test_delete_and_count(tmp_path):
     assert c.get("a") is None
 
 
-def test_replace_all(tmp_path):
-    c = _coll(tmp_path)
-    c.upsert("old", {"n": 0})
-    c.replace_all([("x", {"n": 1}), ("y", {"n": 2})])
-    assert [d["n"] for d in c.all()] == [1, 2]
-    assert c.get("old") is None
-
-
 def test_collections_are_isolated(tmp_path):
     db = Database(tmp_path / "t.db")
     db.collection("a").upsert("1", {"v": "a"})

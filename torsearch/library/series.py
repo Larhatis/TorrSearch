@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from torsearch.db.database import Collection, as_collection
@@ -8,19 +7,8 @@ from torsearch.models import WantedSeries
 
 
 class SeriesLibrary:
-    def __init__(self, source: Collection | str | Path, migrate_from: str | Path | None = None):
+    def __init__(self, source: Collection | str | Path):
         self._c = as_collection(source, "series")
-        if migrate_from is not None:
-            self._migrate(Path(migrate_from))
-
-    def _migrate(self, path: Path) -> None:
-        if not path.exists() or not self._c.is_empty():
-            return
-        try:
-            items = json.loads(path.read_text())
-        except (OSError, ValueError):
-            return
-        self._c.replace_all([(str(s["tmdb_id"]), s) for s in items if "tmdb_id" in s])
 
     def list(self) -> list[WantedSeries]:
         return [WantedSeries.model_validate(d) for d in self._c.all()]

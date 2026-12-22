@@ -1,3 +1,4 @@
+from fakes import SearchBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -5,7 +6,7 @@ from torsearch.web.auth import AuthSettings
 from torsearch.web.routes import create_app
 
 
-class _FakeSearch:
+class _FakeSearch(SearchBase):
     indexers: list = []
 
     async def search(self, query, category):

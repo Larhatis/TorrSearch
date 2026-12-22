@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from torsearch.db.database import Collection
+from torsearch.models import as_utc
 
 # The RSS feed catches new releases every cycle; targeted searches only hunt the backlog,
 # so they run far less often (tracker-friendly), more often while a gap is fresh.
@@ -32,7 +33,7 @@ class SearchSchedule:
         if not data:
             return None
         at = datetime.fromisoformat(data["at"])
-        return (at if at.tzinfo else at.replace(tzinfo=UTC)), data.get("sig", "")
+        return as_utc(at), data.get("sig", "")
 
     def last(self, key: str) -> datetime | None:
         entry = self._get(key)
@@ -65,7 +66,7 @@ def saved_signature(saved) -> str:
 
 
 def movie_interval(movie, now: datetime) -> timedelta:
-    added = movie.added_at if movie.added_at.tzinfo else movie.added_at.replace(tzinfo=UTC)
+    added = as_utc(movie.added_at)
     if now - added < timedelta(days=_NEW_MOVIE_DAYS):
         return timedelta(hours=6)
     return timedelta(hours=24)

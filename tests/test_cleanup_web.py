@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fakes import CtxBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -16,7 +17,7 @@ def _t(id, name, size=1, error=""):
                        size=size, error_string=error, error_code=2 if error else 0, info_hash=f"h{id}")
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, torrents):
         self.torrents = torrents
         self.removed: list[tuple[int, bool]] = []
@@ -33,7 +34,7 @@ class FakeTransmission:
         self.paused.append(torrent_id)
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self, tx):
         self.search_service = SearchService([])
         self.transmission = tx

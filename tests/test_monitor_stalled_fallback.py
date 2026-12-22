@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+from fakes import CtxBase, TransmissionBase
+
 from torsearch.config import Config, MonitorConfig
 from torsearch.library.blacklist import Blacklist
 from torsearch.library.movies import MovieLibrary
@@ -38,7 +40,7 @@ class FakeNotifier:
         self.records.append(record)
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, torrents=None):
         self._torrents = list(torrents or [])
         self.removed = []
@@ -359,7 +361,7 @@ async def test_monitor_runner_purges_with_its_registry(tmp_path):
     dead = _old(1, date_added=datetime.now(UTC) - timedelta(hours=3))
     tr = FakeTransmission([dead])
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = ON
         search_service = object()
         transmission = tr
@@ -475,7 +477,7 @@ async def test_monitor_runner_keeps_the_purge_suspended_between_cycles(tmp_path)
     dead = [_old(i, date_added=added) for i in range(1, 6)]
     tr = FakeTransmission(dead)
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = ON
         search_service = object()
         transmission = tr

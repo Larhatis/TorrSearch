@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import respx
 
@@ -456,3 +458,27 @@ async def test_jellyfin_collections_are_not_series():
         assert "box" not in [i.id for i in await c.items_or_none() or []]
         assert "tv:726871" not in await c.owned()
         assert "box" not in [i.id for i in await c.search_items("dune")]
+
+
+async def test_calls_share_one_connection():
+    opened = 0
+
+    async def answer(reader, writer):
+        nonlocal opened
+        opened += 1
+        while await reader.readline():
+            while (await reader.readline()).strip():
+                pass
+            writer.write(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n{"Items":[]}')
+            await writer.drain()
+
+    server = await asyncio.start_server(answer, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    client = JellyfinClient(JellyfinConfig(url=f"http://127.0.0.1:{port}", api_key="k"))
+    try:
+        for item in ("a", "b", "c"):
+            assert await client.episodes_or_none(item) == set()
+    finally:
+        await client._client.aclose()
+        server.close()
+    assert opened == 1

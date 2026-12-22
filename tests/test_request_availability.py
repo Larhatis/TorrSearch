@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from fakes import JellyfinBase
+
 from torsearch.config import Config, NotificationChannel
 from torsearch.monitor.runner import run_request_availability
 from torsearch.requests.store import RequestStatus, RequestStore
 
 
-class FakeJellyfin:
+class FakeJellyfin(JellyfinBase):
     enabled = True
 
     def __init__(self, owned):

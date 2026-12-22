@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from fakes import CtxBase, SearchBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, MonitorConfig, SavedSearch
@@ -25,7 +26,7 @@ def _r(title, infohash=None):
                         download_url="magnet:?xt=urn:btih:" + title, infohash=infohash)
 
 
-class FakeSearch:
+class FakeSearch(SearchBase):
     def __init__(self, results):
         self._results = results
 
@@ -33,7 +34,7 @@ class FakeSearch:
         return list(self._results)
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     """``answer`` is what add() returns: an AddedTorrent, or a bare id like old fakes."""
 
     def __init__(self, answer):
@@ -62,7 +63,7 @@ async def test_run_cycle_falls_back_to_tracker_hash(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
     await run_cycle(ON, FakeSearch([_r("Best.2024.MULTi.1080p", infohash="X")]), FakeTransmission(1),
                     MonitorHistory(tmp_path / "m.json"), grabs=g)
-    assert g.is_auto("x")
+    assert g.get("x").origin == "auto"
 
 
 async def test_grab_without_any_hash_records_nothing(tmp_path):
@@ -107,17 +108,17 @@ async def test_series_grab_is_recorded_auto(tmp_path):
 async def test_monitor_runner_passes_the_registry_to_the_cycles(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = ON
         search_service = FakeSearch([_r("Best.2024.MULTi.1080p", infohash="X")])
         transmission = FakeTransmission(AddedTorrent(id=1, info_hash="rh"))
 
     await MonitorRunner(Ctx(), MonitorHistory(tmp_path / "m.json"), grabs=g).run_once()
-    assert g.is_auto("rh")
+    assert g.get("rh").origin == "auto"
 
 
 def test_manual_download_is_recorded_manual(tmp_path):
-    class Ctx:
+    class Ctx(CtxBase):
         search_service = SearchService([])
         transmission = FakeTransmission(AddedTorrent(id=7, info_hash="mm"))
         config = Config()
@@ -133,7 +134,7 @@ def test_manual_download_is_recorded_manual(tmp_path):
     assert g.get("mm").title == "Some.Film.2020.MULTi.1080p"
 
 
-class _ManualCtx:
+class _ManualCtx(CtxBase):
     def __init__(self, answer):
         self.search_service = SearchService([])
         self.transmission = FakeTransmission(answer)

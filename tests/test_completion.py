@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from fakes import JellyfinBase, TmdbBase
+
 from torsearch.db.database import Database
 from torsearch.jellyfin.client import JellyfinItem
 from torsearch.library.completion import LibraryCompletion, ScanFailed, describe_episodes, scan
@@ -24,7 +26,7 @@ def _eps(season, *numbers):
     return {f"S{season:02d}E{n:02d}" for n in numbers}
 
 
-class Jelly:
+class Jelly(JellyfinBase):
     enabled = True
 
     def __init__(self, items, episodes=None):
@@ -37,7 +39,7 @@ class Jelly:
         return self.eps.get(item_id)
 
 
-class Tmdb:
+class Tmdb(TmdbBase):
     enabled = True
 
     def __init__(self, saga_ids=None, sagas=None, seasons=None):

@@ -164,9 +164,9 @@ Accès Claude**.
 ## Données
 
 Toutes les données (configuration, comptes, bibliothèques, demandes, historique) sont
-persistées dans une base **SQLite** `data/torsearch.db` (volume, jamais versionné). Les
-anciens fichiers `data/*.json` éventuels sont importés automatiquement au premier
-démarrage, puis conservés en sauvegarde. La clé de session (`.session_secret`) est rangée
+persistées dans une base **SQLite** `data/torsearch.db` (volume, jamais versionné). Une
+installation d'avant SQLite (fichiers `data/*.json`) doit d'abord démarrer une fois avec la
+version 0.20.1, la dernière à les importer. La clé de session (`.session_secret`) est rangée
 à côté de la base : avec `TORSEARCH_DB=/data/torsearch.db`, elle survit aux recréations du
 conteneur.
 

@@ -1,3 +1,4 @@
+from fakes import CtxBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -8,7 +9,7 @@ from torsearch.web.auth import AuthSettings
 from torsearch.web.routes import create_app
 
 
-class _Ctx:
+class _Ctx(CtxBase):
     def __init__(self):
         self.search_service = SearchService([])
         self.transmission = None

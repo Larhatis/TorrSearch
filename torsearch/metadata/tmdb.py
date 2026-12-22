@@ -118,8 +118,8 @@ class TmdbClient:
         clock=time.monotonic,
     ):
         self._api_key = config.tmdb_api_key
-        self._client = client
-        self._timeout = timeout
+        # Kept open: a page can take ten calls, and a new connection each time costs more than the call.
+        self._client = client or httpx.AsyncClient(timeout=timeout)
         self._episode_cache_seconds = episode_cache_seconds
         self._clock = clock
         self._episode_cache: dict[int, tuple[float, set[str]]] = {}
@@ -134,10 +134,8 @@ class TmdbClient:
     async def search(self, query: str) -> list[MediaResult]:
         if not self.enabled or not query.strip():
             return []
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(
+            response = await self._client.get(
                 _SEARCH_URL,
                 params={
                     "api_key": self._api_key,
@@ -151,19 +149,14 @@ class TmdbClient:
         except Exception as exc:  # resilience: never raise to the web layer
             logger.warning("TMDB search failed: %s", exc)
             return []
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def trending(self, media_type: str = "all", page: int = 1) -> list[MediaResult]:
         if not self.enabled:
             return []
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         target = "movie" if media_type == "movie" else ("tv" if media_type in ("tv", "series") else "all")
         url = f"https://api.themoviedb.org/3/trending/{target}/week"
         try:
-            response = await client.get(
+            response = await self._client.get(
                 url, params={"api_key": self._api_key, "language": "fr-FR", "page": str(page)}
             )
             response.raise_for_status()
@@ -172,28 +165,20 @@ class TmdbClient:
         except Exception as exc:  # resilience
             logger.warning("TMDB trending failed: %s", exc)
             return []
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def _list(self, path: str, default_type: str, **params) -> list[MediaResult]:
         """A TMDB list endpoint (discover, upcoming, recommendations), in French."""
         if not self.enabled:
             return []
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         query = {"api_key": self._api_key, "language": "fr-FR", "include_adult": "false"}
         query.update({k: str(v) for k, v in params.items() if v not in (None, "")})
         try:
-            response = await client.get(f"{_API}{path}", params=query)
+            response = await self._client.get(f"{_API}{path}", params=query)
             response.raise_for_status()
             return parse_multi(response.json(), default_type=default_type)
         except Exception as exc:  # resilience
             logger.warning("TMDB %s failed: %s", path, exc)
             return []
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def genres(self, media_type: str) -> list[tuple[int, str]]:
         """``(id, name)`` genres of movies or series (French names), cached for the session."""
@@ -202,10 +187,8 @@ class TmdbClient:
             return []
         if kind in self._genre_cache:
             return self._genre_cache[kind]
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(f"{_API}/genre/{kind}/list",
+            response = await self._client.get(f"{_API}/genre/{kind}/list",
                                         params={"api_key": self._api_key, "language": "fr-FR"})
             response.raise_for_status()
             genres = [(int(g["id"]), str(g["name"])) for g in response.json().get("genres", [])
@@ -213,9 +196,6 @@ class TmdbClient:
         except Exception as exc:  # resilience
             logger.warning("TMDB genres failed: %s", exc)
             return []
-        finally:
-            if owns_client:
-                await client.aclose()
         if genres:
             self._genre_cache[kind] = genres
         return genres
@@ -263,10 +243,8 @@ class TmdbClient:
         """A TMDB object in French; ``{}`` when it no longer exists, ``None`` on failure."""
         if not self.enabled:
             return None
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(f"{_API}{path}", params={"api_key": self._api_key, "language": "fr-FR"})
+            response = await self._client.get(f"{_API}{path}", params={"api_key": self._api_key, "language": "fr-FR"})
             if response.status_code == 404:
                 return {}
             response.raise_for_status()
@@ -274,19 +252,14 @@ class TmdbClient:
         except Exception as exc:  # resilience
             logger.warning("TMDB %s failed: %s", path, redact(str(exc)))
             return None
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def get_details(self, media_type: str, tmdb_id: int) -> MediaResult | None:
         if not self.enabled:
             return None
         target = "movie" if media_type == "movie" else "tv"
         url = f"https://api.themoviedb.org/3/{target}/{tmdb_id}"
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(
+            response = await self._client.get(
                 url, params={"api_key": self._api_key, "language": "fr-FR",
                              "append_to_response": "videos,watch/providers",
                              "include_video_language": "fr,en,null"}
@@ -315,16 +288,11 @@ class TmdbClient:
         except Exception as exc:
             logger.warning("TMDB get_details(%s, %s) failed: %s", media_type, tmdb_id, exc)
             return None
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def test(self) -> tuple[bool, str]:
         """Key check for the status panel: never raises, never echoes the key."""
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(_CONFIG_URL, params={"api_key": self._api_key})
+            response = await self._client.get(_CONFIG_URL, params={"api_key": self._api_key})
             if response.status_code == 401:
                 return False, "Clé API refusée (401)."
             response.raise_for_status()
@@ -337,9 +305,6 @@ class TmdbClient:
             return False, f"Erreur HTTP {exc.response.status_code}."
         except httpx.HTTPError as exc:
             return False, f"Erreur réseau : {redact(str(exc))}."
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def seasons(self, tv_id: int) -> list[SeasonInfo]:
         """Fetch structured seasons and episodes for a TV series from TMDB."""
@@ -356,11 +321,9 @@ class TmdbClient:
 
     async def _fetch_seasons(self, tv_id: int) -> tuple[list[SeasonInfo], bool]:
         """Seasons with their episodes, and whether every season loaded."""
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         params = {"api_key": self._api_key, "language": "fr-FR"}
         try:
-            detail = await client.get(f"{_TV_URL}/{tv_id}", params=params)
+            detail = await self._client.get(f"{_TV_URL}/{tv_id}", params=params)
             detail.raise_for_status()
             season_data = [
                 s for s in detail.json().get("seasons", [])
@@ -370,7 +333,7 @@ class TmdbClient:
 
             async def _fetch_season_episodes(number: int) -> list[EpisodeInfo] | None:
                 try:
-                    resp = await client.get(f"{_TV_URL}/{tv_id}/season/{number}", params=params)
+                    resp = await self._client.get(f"{_TV_URL}/{tv_id}/season/{number}", params=params)
                     resp.raise_for_status()
                     episodes: list[EpisodeInfo] = []
                     for ep in resp.json().get("episodes", []):
@@ -415,9 +378,6 @@ class TmdbClient:
         except Exception as exc:  # resilience
             logger.warning("TMDB seasons failed: %s", exc)
             return [], False
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def episodes(self, tv_id: int) -> set[str]:
         """Aired episode keys (e.g. ``S01E02``) for a series, cached with a TTL.
@@ -453,20 +413,15 @@ class TmdbClient:
         cached = self._release_cache.get(movie_id)
         if cached is not None and cached[0] > self._clock():
             return cached[1]
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         result: tuple[str, str] | None = None
         try:
-            response = await client.get(
+            response = await self._client.get(
                 f"{_MOVIE_URL}/{movie_id}/release_dates", params={"api_key": self._api_key}
             )
             response.raise_for_status()
             result = pick_release_date(response.json())
         except Exception as exc:  # resilience
             logger.warning("TMDB release dates for %s failed: %s", movie_id, exc)
-        finally:
-            if owns_client:
-                await client.aclose()
         self._release_cache[movie_id] = (self._clock() + 12 * 3600, result)
         return result
 

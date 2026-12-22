@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+from fakes import CtxBase, SearchBase, TmdbBase, TransmissionBase
 from mcp import Client
 
 from torsearch.claude.server import build_claude_server, claude_instructions
@@ -25,7 +26,7 @@ def _r(title, infohash=None, size=2_000_000_000, category=Category.TV):
                         download_url=f"{PASSKEY_URL}&t={title}", infohash=infohash)
 
 
-class FakeSearch:
+class FakeSearch(SearchBase):
     def __init__(self, results):
         self._results = results
         self.queries: list[str] = []
@@ -35,7 +36,7 @@ class FakeSearch:
         return list(self._results)
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     def __init__(self, enabled=True):
         self.enabled = enabled
 
@@ -55,7 +56,7 @@ class FakeTmdb:
                 for n in (1, 2)]
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self):
         self.added: list[str] = []
 
@@ -67,7 +68,7 @@ class FakeTransmission:
         return []
 
 
-class FakeCtx:
+class FakeCtx(CtxBase):
     def __init__(self, results, tmdb_enabled=True, profile=None):
         self.config = Config(library=profile or LibraryConfig())
         self.search_service = FakeSearch(results)

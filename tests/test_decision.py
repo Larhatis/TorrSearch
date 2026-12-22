@@ -238,3 +238,20 @@ def test_excluded_words_split_on_any_punctuation_and_vost_variants():
     for title in ("Rush.2013.VOST.FR.1080p.WEB-X", "Rush.2013.VOST-FR.1080p.WEB-X", "Rush.2013.VOST.1080p.WEB-X"):
         assert evaluate_release(_make_result(title, infohash=title), "Rush", target_year=2013,
                                 rules=rules).rejection_reason == "vostfr_refused"
+
+
+def test_blacklist_is_only_read_for_releases_of_the_right_title():
+    # Each look-up opens the database: an RSS feed is 200 releases per followed title.
+    class Counting:
+        asked = 0
+
+        def is_blacklisted(self, infohash, title):
+            self.asked += 1
+            return True
+
+    blacklist = Counting()
+    other, ours = (SearchResult(title=t, size=1, seeders=5, leechers=0, source="t", category=Category.MOVIES,
+                                download_url=t) for t in ("Alien.1979.MULTi.1080p-GRP", "Dune.2021.MULTi.1080p-GRP"))
+    assert evaluate_release(other, "Dune", blacklist=blacklist).rejection_reason == "title_mismatch"
+    assert blacklist.asked == 0
+    assert evaluate_release(ours, "Dune", blacklist=blacklist).rejection_reason == "blacklisted"

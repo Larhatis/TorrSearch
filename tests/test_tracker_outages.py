@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+from fakes import CtxBase, SearchBase
+
 from torsearch.config import Config, IndexerConfig, MonitorConfig
 from torsearch.db.database import Database
 from torsearch.indexers.base import RateLimited
@@ -92,7 +94,7 @@ class MsgNotifier:
         self.messages.append((title, body))
 
 
-class NoSearch:
+class NoSearch(SearchBase):
     async def search(self, query, category):
         return []
 
@@ -101,7 +103,7 @@ def _ctx(enabled=True, since=timedelta(days=2), error="https://trk.example/api/?
     outages = TrackerOutages()
     outages.failed("trk", error, datetime.now(UTC) - since)
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = Config(monitor=MonitorConfig(enabled=enabled),
                         indexers=[IndexerConfig(name="trk", url="https://trk.example/api/")])
         search_service = NoSearch()

@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, datetime
 
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, MonitorConfig
@@ -12,7 +13,7 @@ from torsearch.web.routes import create_app
 NOW = datetime(2026, 6, 20, tzinfo=UTC)
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
 
     async def search_type(self, media_type, query, page=1):
@@ -23,7 +24,7 @@ class FakeTmdb:
                             poster_path="/a.jpg")]
 
 
-class _FakeJellyfin:
+class _FakeJellyfin(JellyfinBase):
     base_url = "http://jelly"
     enabled = True
 
@@ -34,7 +35,7 @@ class _FakeJellyfin:
         return dict(self._owned)
 
 
-class FakeCtx:
+class FakeCtx(CtxBase):
     def __init__(self, monitor_on=False):
         self.tmdb = FakeTmdb()
         self.config = Config(monitor=MonitorConfig(enabled=monitor_on))
@@ -68,13 +69,6 @@ def test_library_page_lists_movies_with_status(tmp_path):
 def test_library_page_warns_when_monitor_off(tmp_path):
     client, _ = _client(tmp_path, monitor_on=False)
     assert "surveillance" in client.get("/library").text.lower()
-
-
-def test_library_remove(tmp_path):
-    client, lib = _client(tmp_path)
-    lib.add(WantedMovie(tmdb_id=1, title="Dune", added_at=NOW))
-    client.post("/library/1/remove")
-    assert lib.list() == []
 
 
 def test_library_marks_owned_movie(tmp_path):

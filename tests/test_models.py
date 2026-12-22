@@ -15,14 +15,6 @@ def _result(**overrides):
     return SearchResult(**base)
 
 
-def test_is_magnet_true_for_magnet_url():
-    assert _result(download_url="magnet:?xt=urn:btih:ABC").is_magnet is True
-
-
-def test_is_magnet_false_for_http_url():
-    assert _result(download_url="https://t/file.torrent").is_magnet is False
-
-
 def test_optional_fields_default_to_none():
     r = _result()
     assert r.info_url is None

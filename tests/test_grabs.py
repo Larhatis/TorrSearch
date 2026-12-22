@@ -10,10 +10,10 @@ def _rec(kind="grabbed", infohash=None, source="trk", title="Some.Release.1080p"
                          download_url="magnet:?xt=urn:btih:x", kind=kind, at=datetime(2026, 10, 1, tzinfo=UTC))
 
 
-def test_record_and_is_auto_ignore_case(tmp_path):
+def test_record_and_get_ignore_case(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
     g.record("ABC", "T", "auto", "movie:1")
-    assert g.is_auto("abc")
+    assert g.get("abc").origin == "auto"
     assert g.get("Abc").target == "movie:1"
 
 
@@ -21,8 +21,7 @@ def test_empty_hash_is_not_recorded(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
     g.record("", "T", "auto")
     g.record(None, "T", "auto")
-    assert g.is_auto("") is False
-    assert g.is_auto(None) is False
+    assert g.all() == []
 
 
 def test_manual_entry_is_never_turned_auto(tmp_path):
@@ -31,8 +30,7 @@ def test_manual_entry_is_never_turned_auto(tmp_path):
     g.record("aa", "T", "auto")
     g.record("bb", "T", "auto")
     g.record("bb", "T", "manual")
-    assert g.is_auto("aa") is False
-    assert g.is_auto("bb") is False
+    assert g.get("aa").origin == g.get("bb").origin == "manual"
 
 
 def test_forget(tmp_path):
@@ -47,10 +45,10 @@ def test_seed_from_history_only_auto_grabs_with_hash(tmp_path):
             _rec(kind="found", infohash="H3")]
     g = GrabRegistry(tmp_path / "g.db")
     assert g.seed_from_history(recs) == 1
-    assert g.is_auto("h1")
-    assert not g.is_auto("h2") and not g.is_auto("h3")
+    assert g.get("h1").origin == "auto"
+    assert g.get("h2") is None and g.get("h3") is None
     assert g.seed_from_history([_rec(infohash="H9")]) == 0  # registry not empty: no second seeding
-    assert not g.is_auto("h9")
+    assert g.get("h9") is None
 
 
 def test_added_hash():

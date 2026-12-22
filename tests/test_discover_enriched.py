@@ -3,6 +3,7 @@ from __future__ import annotations
 import httpx
 import pytest
 import respx
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, MetadataConfig
@@ -82,7 +83,7 @@ async def test_lists_ask_for_the_page_and_carry_the_rating():
     assert [r.calls[0].request.url.params["page"] for r in routes] == ["3"] * 4
 
 
-class Tmdb:
+class Tmdb(TmdbBase):
     enabled = True
 
     def __init__(self, size=20):
@@ -119,7 +120,7 @@ class Tmdb:
                            trailer_url="https://www.youtube.com/watch?v=abc", platforms=["Netflix"])
 
 
-class Jelly:
+class Jelly(JellyfinBase):
     enabled = False
     base_url = "http://jf"
 
@@ -127,7 +128,7 @@ class Jelly:
         return {}
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self, tmdb):
         self.tmdb, self.jellyfin, self.config = tmdb, Jelly(), Config()
 

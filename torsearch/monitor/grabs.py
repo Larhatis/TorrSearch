@@ -51,12 +51,6 @@ class GrabRegistry:
         data = self._c.get(info_hash.strip().lower())
         return GrabRecord.model_validate(data) if data else None
 
-    def is_auto(self, info_hash: str | None) -> bool:
-        if not info_hash:
-            return False
-        record = self.get(info_hash)
-        return record is not None and record.origin == AUTO
-
     def all(self) -> list[GrabRecord]:
         return [GrabRecord.model_validate(data) for _key, data in self._c.items()]
 

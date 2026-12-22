@@ -137,12 +137,7 @@ async def search(
     sources = chosen
     jellyfin_matches = []
     if getattr(ctx, "jellyfin", None) and ctx.jellyfin.enabled and q.strip():
-        if hasattr(ctx.jellyfin, "find_matches"):
-            jellyfin_matches = await ctx.jellyfin.find_matches(q, limit=6)
-        elif hasattr(ctx.jellyfin, "find_matching"):
-            one = await ctx.jellyfin.find_matching(q)
-            if one is not None:
-                jellyfin_matches = [one]
+        jellyfin_matches = await ctx.jellyfin.find_matches(q, limit=6)
     tmdb_matches = []
     if not results and q.strip() and getattr(ctx, "tmdb", None) and getattr(ctx.tmdb, "enabled", False):
         try:

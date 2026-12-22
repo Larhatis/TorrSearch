@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -16,7 +17,7 @@ def _m(i, kind="movie", title=None):
     return MediaResult(tmdb_id=i, media_type=kind, title=title or f"Titre {i}", year="2026")
 
 
-class Tmdb:
+class Tmdb(TmdbBase):
     enabled = True
 
     def __init__(self):
@@ -38,7 +39,7 @@ class Tmdb:
         return [_m(1), _m(2), _m(3, title="Nouveau film")]
 
 
-class Jelly:
+class Jelly(JellyfinBase):
     enabled = True
     base_url = "http://jf"
 
@@ -46,7 +47,7 @@ class Jelly:
         return {"movie:2": "x"}
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self):
         self.search_service = SearchService([])
         self.transmission = None

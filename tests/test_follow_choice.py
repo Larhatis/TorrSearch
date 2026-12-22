@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, MonitorConfig
@@ -50,7 +51,7 @@ def test_nothing_chosen_or_unknown_season_is_refused():
     assert skipped_for("autre", SEASONS, {1}, TODAY) is None
 
 
-class Tmdb:
+class Tmdb(TmdbBase):
     enabled = True
 
     def __init__(self):
@@ -65,7 +66,7 @@ class Tmdb:
         return self.all_seasons
 
 
-class Jelly:
+class Jelly(JellyfinBase):
     base_url = "http://jf"
     enabled = False
 
@@ -76,7 +77,7 @@ class Jelly:
         return {"S01E01", "S01E02"}
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self):
         self.tmdb, self.jellyfin = Tmdb(), Jelly()
         self.config = Config(monitor=MonitorConfig(enabled=True))

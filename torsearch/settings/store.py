@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from torsearch.config import Config, load_config
@@ -12,21 +11,9 @@ class SettingsStore:
         self,
         source: Collection | str | Path,
         bootstrap_config_path: str | Path | None = None,
-        migrate_from: str | Path | None = None,
     ):
         self._c = as_collection(source, "settings")
         self._bootstrap = Path(bootstrap_config_path) if bootstrap_config_path else None
-        if migrate_from is not None:
-            self._migrate(Path(migrate_from))
-
-    def _migrate(self, path: Path) -> None:
-        if not path.exists() or not self._c.is_empty():
-            return
-        try:
-            data = json.loads(path.read_text())
-        except (OSError, ValueError):
-            return
-        self._c.upsert("config", data)
 
     def load(self) -> Config:
         doc = self._c.get("config")

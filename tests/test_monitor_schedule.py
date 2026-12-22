@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+from fakes import SearchBase, TmdbBase, TransmissionBase
+
 from torsearch.config import Config, LibraryConfig, MonitorConfig, SavedSearch
 from torsearch.db.database import Database
 from torsearch.library.movies import MovieLibrary
@@ -30,7 +32,7 @@ def _res(title: str, category: Category = Category.MOVIES) -> SearchResult:
     )
 
 
-class FakeSearch:
+class FakeSearch(SearchBase):
     def __init__(self, canned=None):
         self.canned = canned or {}
         self.searched: list[str] = []
@@ -40,7 +42,7 @@ class FakeSearch:
         return list(self.canned.get(query, []))
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self):
         self.added: list[str] = []
 
@@ -48,7 +50,7 @@ class FakeTransmission:
         self.added.append(url)
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
 
     def __init__(self, dates):

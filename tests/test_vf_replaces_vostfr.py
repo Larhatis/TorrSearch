@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from fakes import SearchBase, TmdbBase, TransmissionBase
+
 from torsearch.config import Config, LibraryConfig, MonitorConfig
 from torsearch.db.database import Database
 from torsearch.library.movies import MovieLibrary
@@ -61,7 +63,7 @@ def _res(title, category=Category.MOVIES, seeders=10):
                         download_url=f"magnet:?xt=urn:btih:{title}", infohash=f"hash-{title}")
 
 
-class Search:
+class Search(SearchBase):
     def __init__(self, results):
         self.results, self.calls = results, 0
 
@@ -70,7 +72,7 @@ class Search:
         return list(self.results)
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, names=(), percent=100.0):
         self.added: list[str] = []
         self.names, self.percent = names, percent
@@ -122,7 +124,7 @@ async def test_movie_in_french_or_too_old_is_not_searched(tmp_path):
         assert search.calls == 0
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
 
     async def air_dates(self, tv_id):

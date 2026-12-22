@@ -1,5 +1,6 @@
 import re
 
+from fakes import JellyfinBase, TmdbBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch import __version__
@@ -20,7 +21,7 @@ class FakeIndexer:
         return list(self._results)
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self):
         self.added = []
         self.dirs = []
@@ -294,7 +295,7 @@ def test_download_error_toast_never_shows_credentials():
 
 
 def test_search_displays_jellyfin_banner_when_matched():
-    class FakeJellyfin:
+    class FakeJellyfin(JellyfinBase):
         enabled = True
         base_url = "http://jelly:8096"
 
@@ -316,7 +317,7 @@ def test_search_displays_jellyfin_banner_when_matched():
 
 
 def test_search_displays_multiple_jellyfin_matches_banner():
-    class FakeJellyfinMulti:
+    class FakeJellyfinMulti(JellyfinBase):
         enabled = True
         base_url = "http://jelly:8096"
 
@@ -368,7 +369,7 @@ def test_search_results_mobile_responsive_layout():
 
 
 def test_search_no_results_suggests_surveillance_and_tmdb():
-    class FakeTmdb:
+    class FakeTmdb(TmdbBase):
         def __init__(self, movies):
             self.enabled = True
             self._movies = movies
@@ -393,7 +394,7 @@ def test_search_no_results_suggests_surveillance_and_tmdb():
 
 
 def test_search_no_results_suggests_tv_series_tmdb():
-    class FakeTmdb:
+    class FakeTmdb(TmdbBase):
         def __init__(self, items):
             self.enabled = True
             self._items = items
