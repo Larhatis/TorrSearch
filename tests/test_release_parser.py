@@ -139,6 +139,7 @@ def test_french_subtitles_are_not_french_audio():
     ("The.French.Dispatch.2021.ENGLISH.1080p-GRP", 2021, "vo", False),
     ("Movie.FRENCH.2019.1080p.WEB-GRP", 2019, "vf", False),       # label before the year
     ("Movie.2019.MULTi.Remastered.2021.1080p-GRP", 2019, "multi", False),
+    ("Movie (2019) MULTi 1080p", 2019, "multi", False),
     ("Trilogy.2001-2003.MULTi.1080p-GRP", 2001, "multi", False),
     ("Show.S01E01.2024.MULTi.1080p-GRP", 2024, "multi", False),
 ])

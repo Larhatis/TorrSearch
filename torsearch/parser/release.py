@@ -168,7 +168,7 @@ def parse_release(raw_title: str) -> ParsedRelease:
 
     # Normalize clean title: replace dots, underscores, dashes with spaces
     clean = re.sub(r"[._\-+]+", " ", clean)
-    clean = re.sub(r"\s+", " ", clean).strip()
+    clean = re.sub(r"\s+", " ", clean).strip().rstrip(" ([")  # "Title (2017)"
 
     return ParsedRelease(
         raw_title=raw_title,
