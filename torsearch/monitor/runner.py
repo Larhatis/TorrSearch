@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
+from typing import Any
 
 from torsearch.library.episodes import (
     build_movie_download_dir,
@@ -11,7 +15,7 @@ from torsearch.library.episodes import (
     missing_from,
     parse_episodes,
 )
-from torsearch.library.series_folder import choose_series_folder, find_release_folder, remember_folder
+from torsearch.library.series_folder import FolderChoice, choose_series_folder, find_release_folder, remember_folder
 from torsearch.models import Category, SearchResult, as_utc
 from torsearch.monitor.diskspace import DiskBudget, format_bytes, low_folders
 from torsearch.monitor.grabs import AUTO, added_hash
@@ -43,7 +47,7 @@ from torsearch.search.decision import (
     wants_better_language,
 )
 from torsearch.search.filters import ResultFilters, apply, detect_quality
-from torsearch.search.matcher import match_media_title, matches_query
+from torsearch.search.matcher import match_media_title, matches_query, normalize_title
 
 logger = logging.getLogger(__name__)
 
@@ -53,19 +57,70 @@ def grab_key(result: SearchResult) -> str:
     return k.lower() if k else ""
 
 
-async def _room_for(budget: DiskBudget, pick: SearchResult, download_dir: str | None) -> bool:
-    """Whether the disk of ``download_dir`` can take ``pick`` and keep the profile's margin."""
-    if await budget.has_room(download_dir, pick.size):
-        return True
-    logger.warning("Espace disque insuffisant pour %s (%s) : envoi reporte", pick.title,
-                   download_dir or "dossier par defaut")
-    return False
+@dataclass
+class _Sender:
+    """The one way the surveillance sends a release: movies, series and saved searches alike."""
+
+    config: Any
+    transmission: Any
+    history: Any
+    notifier: Any
+    grabs: Any
+    budget: DiskBudget
+    created: list[MonitorRecord] = field(default_factory=list)
+
+    async def send(self, pick: SearchResult, download_dir: str | None, *, search: str, target: str,
+                   verdicts: SearchVerdicts | None = None) -> MonitorRecord | None:
+        """Add ``pick`` to Transmission and record it; ``None`` when it was not sent.
+
+        ``verdicts`` keeps the postponement when the disk is full. The caller marks its work,
+        then calls ``announce``: nothing may wait on a notification before that.
+        """
+        # Room for the release and the profile's margin on the disk of ``download_dir``.
+        if not await self.budget.has_room(download_dir, pick.size):
+            logger.warning("Espace disque insuffisant pour %s (%s) : envoi reporte", pick.title,
+                           download_dir or "dossier par defaut")
+            if verdicts is not None:
+                verdicts.block(target, "disk", datetime.now(UTC))
+            return None
+        try:
+            added = await self.transmission.add(pick.download_url, download_dir=download_dir)
+        except Exception as exc:
+            logger.warning("Envoi echoue pour %s (%s) : %s", search, pick.title, exc)
+            return None
+        self.budget.reserve(download_dir, pick.size)
+        if self.grabs is not None:  # only recorded grabs may ever be purged automatically
+            self.grabs.record(added_hash(added) or (pick.infohash or ""), pick.title, AUTO, target)
+        return self.record(pick, search, "grabbed")
+
+    def record(self, pick: SearchResult, search: str, kind: str) -> MonitorRecord:
+        record = MonitorRecord(
+            search=search, title=pick.title, source=pick.source, infohash=pick.infohash,
+            download_url=pick.download_url, kind=kind, at=datetime.now(UTC),
+        )
+        self.history.add(record)
+        self.created.append(record)
+        return record
+
+    async def announce(self, record: MonitorRecord) -> None:
+        if self.notifier is None:
+            return
+        try:
+            await self.notifier.notify(self.config.notifications, record)
+        except Exception as exc:
+            logger.warning("Notification for '%s' failed: %s", record.search, exc)
 
 
-def _remember(grabs, added, pick: SearchResult, target: str) -> None:
-    """Record a surveillance grab: only these may ever be purged automatically."""
-    if grabs is not None:
-        grabs.record(added_hash(added) or (pick.infohash or ""), pick.title, AUTO, target)
+def _once(fetch: Callable[[], Awaitable[Any]]) -> Callable[[], Awaitable[Any]]:
+    """``fetch`` run at the first call only, its answer (``None`` included) kept for the next ones."""
+    answer: list[Any] = []
+
+    async def cached() -> Any:
+        if not answer:
+            answer.append(await fetch())
+        return answer[0]
+
+    return cached
 
 
 def _targeted_due(schedule: SearchSchedule | None, key: str, interval: timedelta, now: datetime,
@@ -165,9 +220,6 @@ def _transmission_series_episodes(torrents, title: str, original_title: str | No
 
     ``french_only``: only torrents whose name says French audio (VF hunt).
     """
-    from torsearch.parser.release import parse_release
-    from torsearch.search.matcher import match_media_title
-
     eps: set[str] = set()
     clean_title = parse_release(title).clean_title or title
     clean_orig = (parse_release(original_title).clean_title or original_title) if original_title else None
@@ -210,8 +262,7 @@ async def run_cycle(
 ) -> list[MonitorRecord]:
     if not config.monitor.enabled:
         return []
-    budget = budget or DiskBudget(transmission, config)
-    created: list[MonitorRecord] = []
+    sender = _Sender(config, transmission, history, notifier, grabs, budget or DiskBudget(transmission, config))
     now = datetime.now(UTC)
     for saved in config.saved_searches:
         if not saved.enabled:
@@ -239,11 +290,9 @@ async def run_cycle(
         seen_keys = history.seen_keys(saved.name)
         is_tv_search = saved.category == Category.TV or any(parse_episodes(r.title) for r in results)
         matching_series = None
+        torrents = None
         if is_tv_search:
             seen_eps = history.seen_episodes(saved.name) if hasattr(history, "seen_episodes") else set()
-            from torsearch.parser.release import parse_release
-            from torsearch.search.matcher import normalize_title
-
             clean_sname = parse_release(saved.name).clean_title or saved.name
             norm_sname = normalize_title(clean_sname)
 
@@ -276,11 +325,8 @@ async def run_cycle(
         if not picks:
             continue
 
-        torrents_once: list | None = None  # Transmission listed once per search, not per pick
         for pick in picks:
             if saved.mode == "auto":
-                from torsearch.parser.release import parse_release
-
                 rel = parse_release(pick.title)
                 is_tv = saved.category == Category.TV or (saved.category == Category.ALL and bool(rel.episodes))
                 folder_choice = None
@@ -293,10 +339,8 @@ async def run_cycle(
                         existing = folder_choice.path if folder_choice else None
                     else:
                         # Join the folder Jellyfin (or Transmission) already has for the show.
-                        if torrents_once is None:
-                            torrents_once = await _list_torrents_or_empty(transmission)
                         existing = await find_release_folder(rel, base_tv_dir, jellyfin, transmission,
-                                                             torrents=torrents_once)
+                                                             torrents=torrents)
                     download_dir = build_tv_download_dir(
                         base_dir=base_tv_dir,
                         series_title=rel.clean_title or saved.name,
@@ -306,37 +350,19 @@ async def run_cycle(
                     )
                 else:
                     download_dir = config.paths.for_category(saved.category)
-                if not await _room_for(budget, pick, download_dir):
+                record = await sender.send(pick, download_dir, search=saved.name, target=f"saved:{saved.name}")
+                if record is None:
                     continue
-                try:
-                    added = await transmission.add(pick.download_url, download_dir=download_dir)
-                except Exception as exc:
-                    logger.warning("Monitor grab for '%s' failed: %s", saved.name, exc)
-                    continue
-                budget.reserve(download_dir, pick.size)
-                _remember(grabs, added, pick, f"saved:{saved.name}")
                 if matching_series is not None:
                     remember_folder(series_library, matching_series, folder_choice)
-                kind = "grabbed"
                 if is_tv and matching_series is not None and series_library is not None:
                     rel_eps = parse_episodes(pick.title)
                     if rel_eps:
                         series_library.mark_grabbed(matching_series.tmdb_id, sorted(rel_eps))
             else:
-                kind = "found"
-            record = MonitorRecord(
-                search=saved.name, title=pick.title, source=pick.source,
-                infohash=pick.infohash, download_url=pick.download_url,
-                kind=kind, at=datetime.now(UTC),
-            )
-            history.add(record)
-            created.append(record)
-            if notifier is not None:
-                try:
-                    await notifier.notify(config.notifications, record)
-                except Exception as exc:
-                    logger.warning("Notification for '%s' failed: %s", saved.name, exc)
-    return created
+                record = sender.record(pick, saved.name, "found")
+            await sender.announce(record)
+    return sender.created
 
 
 async def _list_torrents_or_none(transmission) -> list | None:
@@ -348,10 +374,6 @@ async def _list_torrents_or_none(transmission) -> list | None:
     except Exception as exc:
         logger.warning("Transmission list failed: %s", exc)
         return None
-
-
-async def _list_torrents_or_empty(transmission) -> list:
-    return await _list_torrents_or_none(transmission) or []
 
 
 async def _jellyfin_owned(jellyfin) -> dict[str, str] | None:
@@ -415,44 +437,21 @@ def _movie_needs_grab(movie, jellyfin, owned_map, now, window) -> bool:
     return True
 
 
-async def _grab_movie(config, movie, pick, transmission, library, history, notifier, created,
-                      grabs=None, budget: DiskBudget | None = None,
+async def _grab_movie(sender: _Sender, movie, pick: SearchResult, library,
                       verdicts: SearchVerdicts | None = None) -> bool:
     download_dir = build_movie_download_dir(
-        config.paths.for_category(Category.MOVIES), movie.title, movie.year, movie.tmdb_id,
+        sender.config.paths.for_category(Category.MOVIES), movie.title, movie.year, movie.tmdb_id,
     )
-    budget = budget or DiskBudget(transmission, config)
-    if not await _room_for(budget, pick, download_dir):
-        if verdicts is not None:
-            verdicts.block(f"movie:{movie.tmdb_id}", "disk", datetime.now(UTC))
+    record = await sender.send(pick, download_dir, search=f"{movie.title} ({movie.year})",
+                               target=f"movie:{movie.tmdb_id}", verdicts=verdicts)
+    if record is None:
         return False
-    try:
-        added = await transmission.add(pick.download_url, download_dir=download_dir)
-    except Exception as exc:
-        logger.warning("Movie grab '%s' failed: %s", movie.title, exc)
-        return False
-    budget.reserve(download_dir, pick.size)
-    _remember(grabs, added, pick, f"movie:{movie.tmdb_id}")
-    now = datetime.now(UTC)
-    library.mark_grabbed(movie.tmdb_id, pick.title, now)
-    record = MonitorRecord(
-        search=f"{movie.title} ({movie.year})", title=pick.title, source=pick.source,
-        infohash=pick.infohash, download_url=pick.download_url, kind="grabbed", at=now,
-    )
-    history.add(record)
-    created.append(record)
-    if notifier is not None:
-        try:
-            await notifier.notify(config.notifications, record)
-        except Exception as exc:
-            logger.warning("Movie notif '%s' failed: %s", movie.title, exc)
+    library.mark_grabbed(movie.tmdb_id, pick.title, record.at)
+    await sender.announce(record)
     return True
 
 
 def _torrent_matches_movie(name: str, movie) -> bool:
-    from torsearch.parser.release import parse_release
-    from torsearch.search.matcher import match_media_title
-
     if parse_episodes(name):
         return False
     return match_media_title(
@@ -497,8 +496,7 @@ def _french_movie_copy(torrents: list, movie) -> str | None:
     return None
 
 
-async def _grab_movie_in_french(config, movie, results, profile, blacklist, now, transmission, library, history,
-                                notifier, created, grabs, budget) -> bool:
+async def _grab_movie_in_french(sender: _Sender, movie, results, profile, blacklist, now, library) -> bool:
     """Send the best French release of a movie grabbed without French audio (old copy kept)."""
     best = select_best_movie_release(
         results, target_title=movie.title, target_original_title=movie.original_title,
@@ -511,8 +509,7 @@ async def _grab_movie_in_french(config, movie, results, profile, blacklist, now,
                           profile.qualities, upgrades=False) != "language":
         return False
     logger.info("VF trouvee pour %s : %s (l'ancienne copie reste, voir Menage)", movie.title, best.title)
-    return await _grab_movie(config, movie, best, transmission, library, history, notifier, created, grabs,
-                             budget)
+    return await _grab_movie(sender, movie, best, library)
 
 
 async def run_movie_cycle(config, library, search_service, transmission, history,
@@ -523,54 +520,39 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                           verdicts: SearchVerdicts | None = None) -> list[MonitorRecord]:
     if not config.monitor.enabled or library is None:
         return []
-    budget = budget or DiskBudget(transmission, config)
+    sender = _Sender(config, transmission, history, notifier, grabs, budget or DiskBudget(transmission, config))
     profile = config.library
-    created: list[MonitorRecord] = []
     owned_map = await _jellyfin_owned(jellyfin)
     if owned_map is None:
         logger.warning("Jellyfin injoignable : films deja envoyes non relances a ce cycle")
     now = datetime.now(UTC)
     window = timedelta(hours=config.monitor.regrab_hours)
-    torrent_names: list[str] | None = None  # fetched lazily, once per cycle
-    torrent_infos: list | None = None  # same, for the French copies (VF hunt)
-    listing_failed = False
+    list_once = _once(lambda: _list_torrents_or_none(transmission))
     for movie in library.list():
         needs = _movie_needs_grab(movie, jellyfin, owned_map, now, window)
-        if needs and movie.status == "grabbed" and hasattr(transmission, "list_torrents"):
+        if needs and movie.status == "grabbed":
             # Absent from Jellyfin is not proof of failure: a big download can outlast the
             # window, or the file may sit outside Jellyfin's libraries. Still in Transmission
             # (downloading or done) => not failed, never re-download it.
-            if torrent_names is None:
-                try:
-                    torrent_names = [t.name for t in await transmission.list_torrents()]
-                except Exception as exc:
-                    logger.warning("Movie cycle: listing torrents failed: %s", exc)
-                    torrent_names = []
-                    listing_failed = True
-            if listing_failed:
+            torrents = await list_once()
+            if torrents is None:
                 needs = False  # cannot tell: wait for the next cycle rather than risk a duplicate
-            elif any(_torrent_matches_movie(n, movie) for n in torrent_names):
+            elif any(_torrent_matches_movie(t.name, movie) for t in torrents):
                 logger.info("Film %s : deja dans Transmission, pas de nouvelle recherche", movie.title)
                 needs = False
         if not needs and feed:
             repack = _movie_repack(movie, feed, profile, blacklist, now)
             if repack is not None:
                 logger.info("Remplacement (PROPER/REPACK) : %s", repack.title)
-                await _grab_movie(config, movie, repack, transmission, library, history, notifier, created, grabs,
-                                  budget)
+                await _grab_movie(sender, movie, repack, library)
                 continue
         better_language = (not needs and movie.status == "grabbed" and movie.grabbed_title is not None
                            and movie.grabbed_at is not None
                            and wants_better_language(movie.grabbed_title, as_utc(movie.grabbed_at), now))
         if better_language:
-            if torrent_infos is None:
-                try:
-                    torrent_infos = list(await transmission.list_torrents())
-                except Exception as exc:
-                    logger.warning("Movie cycle: listing torrents failed: %s", exc)
-                    torrent_infos = None
-            french_copy = _french_movie_copy(torrent_infos, movie) if torrent_infos is not None else None
-            if torrent_infos is None:
+            torrents = await list_once()
+            french_copy = _french_movie_copy(torrents, movie) if torrents is not None else None
+            if torrents is None:
                 better_language = False  # unknown is not "no French copy": never download a duplicate
             elif french_copy is not None:
                 # Added outside TorrSearch: that copy is the one we have (no more hunting).
@@ -612,8 +594,7 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 "rules": ReleaseRules.from_profile(profile),
             }
             pick = select_best_movie_release(all_results, **criteria)
-            sent = pick is not None and await _grab_movie(config, movie, pick, transmission, library, history,
-                                                          notifier, created, grabs, budget, verdicts)
+            sent = pick is not None and await _grab_movie(sender, movie, pick, library, verdicts)
             if verdicts is not None and (searched or sent):
                 verdicts.record(key, now, len(all_results), explain_rejections(all_results, **criteria),
                                 chosen=[pick.title] if pick else [], sent=[pick.title] if pick and sent else [],
@@ -625,9 +606,8 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 logger.info("Film %s : %d resultat(s), aucun acceptable%s", queries[0], len(all_results),
                             f" ({too_big} au-dessus de la taille max)" if too_big else "")
         else:
-            if better_language and await _grab_movie_in_french(config, movie, all_results, profile, blacklist,
-                                                               now, transmission, library, history, notifier,
-                                                               created, grabs, budget):
+            if better_language and await _grab_movie_in_french(sender, movie, all_results, profile, blacklist,
+                                                               now, library):
                 continue
             if not profile.upgrades:
                 continue
@@ -646,15 +626,11 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 rules=ReleaseRules.from_profile(profile),
             )
             if best is not None:
-                await _grab_movie(config, movie, best, transmission, library, history, notifier, created, grabs,
-                                  budget)
-    return created
+                await _grab_movie(sender, movie, best, library)
+    return sender.created
 
 
 def _record_matches_series(record: MonitorRecord, series) -> bool:
-    from torsearch.parser.release import parse_release
-    from torsearch.search.matcher import match_media_title
-
     return record.search == series.title or match_media_title(
         parse_release(record.title), target_title=series.title, target_original_title=series.original_title,
         target_year=series.year, is_series=True,
@@ -764,22 +740,21 @@ async def run_series_cycle(config, series_library, search_service, transmission,
                            verdicts: SearchVerdicts | None = None) -> list[MonitorRecord]:
     if not config.monitor.enabled or series_library is None:
         return []
-    budget = budget or DiskBudget(transmission, config)
+    sender = _Sender(config, transmission, history, notifier, grabs, budget or DiskBudget(transmission, config))
     profile = config.library
-    created: list[MonitorRecord] = []
     # Fetched once per cycle (not once per series): Jellyfin ownership map + grab log.
     owned_map = await _jellyfin_owned(jellyfin)
     if owned_map is None:
         # Unknown is not "absent": an owned season would be sent a second time.
         logger.warning("Jellyfin injoignable : series reportees au prochain cycle")
         _block_all(verdicts, series_library, "jellyfin")
-        return created
+        return []
     # Listed once per cycle; unknown is not "nothing downloading" either.
     torrents = await _list_torrents_or_none(transmission)
     if torrents is None:
         logger.warning("Transmission injoignable : series reportees au prochain cycle")
         _block_all(verdicts, series_library, "transmission")
-        return created
+        return []
     records = history.records()
     now = datetime.now(UTC)
     window = timedelta(hours=config.monitor.regrab_hours)
@@ -840,7 +815,8 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             all_results = [r for r in all_results
                            if not _mostly_skipped(r.title, set(series.skipped), remaining or set(), aired)]
 
-        folder = _folder_once(series, base_tv_dir, jellyfin, transmission)
+        # Looked up only when a release is about to be sent.
+        folder = _once(partial(choose_series_folder, series, base_tv_dir, jellyfin, transmission))
         newly: list[str] = []
         if complete:
             if verdicts is not None:
@@ -861,13 +837,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
                 if remaining is not None and not (covered & remaining):
                     continue
                 chosen.append(r.title)
-                choice = await folder()
-                if not await _grab_series_release(config, series, r, covered, transmission,
-                                                  history, notifier, created, grabs, budget,
-                                                  choice.path if choice else None, verdicts):
+                if not await _grab_series_release(sender, series, r, covered, series_library, await folder(),
+                                                  verdicts):
                     continue
                 sent.append(r.title)
-                remember_folder(series_library, series, choice)
                 if remaining is not None:
                     remaining -= covered
                 have |= covered
@@ -897,13 +870,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             if covered & set(newly):
                 continue
             logger.info("Remplacement (VF, PROPER/REPACK ou upgrade) : %s", r.title)
-            choice = await folder()
-            if await _grab_series_release(config, series, r, covered, transmission, history, notifier, created,
-                                          grabs, budget, choice.path if choice else None):
-                remember_folder(series_library, series, choice)
+            await _grab_series_release(sender, series, r, covered, series_library, await folder())
         if newly:
             series_library.mark_grabbed(series.tmdb_id, sorted(set(newly)))
-    return created
+    return sender.created
 
 
 def _block_all(verdicts: SearchVerdicts | None, series_library, reason: str) -> None:
@@ -913,52 +883,21 @@ def _block_all(verdicts: SearchVerdicts | None, series_library, reason: str) -> 
             verdicts.block(f"tv:{series.tmdb_id}", reason, now)
 
 
-def _folder_once(series, base_tv_dir, jellyfin, transmission):
-    """The series folder choice, looked up only when a release is about to be sent (then cached)."""
-    chosen: list = []
-
-    async def folder():
-        if not chosen:
-            chosen.append(await choose_series_folder(series, base_tv_dir, jellyfin, transmission))
-        return chosen[0]
-
-    return folder
-
-
-async def _grab_series_release(config, series, r: SearchResult, covered: set[str], transmission,
-                               history, notifier, created: list[MonitorRecord], grabs=None,
-                               budget: DiskBudget | None = None, series_dir: str | None = None,
-                               verdicts: SearchVerdicts | None = None) -> bool:
+async def _grab_series_release(sender: _Sender, series, r: SearchResult, covered: set[str], series_library,
+                               folder: FolderChoice | None, verdicts: SearchVerdicts | None = None) -> bool:
     download_dir = build_tv_download_dir(
-        base_dir=config.paths.for_category(Category.TV),
+        base_dir=sender.config.paths.for_category(Category.TV),
         series_title=series.title,
         episodes=covered,
         release_title=r.title,
-        series_dir=series_dir,
+        series_dir=folder.path if folder else None,
     )
-    budget = budget or DiskBudget(transmission, config)
-    if not await _room_for(budget, r, download_dir):
-        if verdicts is not None:
-            verdicts.block(f"tv:{series.tmdb_id}", "disk", datetime.now(UTC))
+    record = await sender.send(r, download_dir, search=series.title, target=f"tv:{series.tmdb_id}",
+                               verdicts=verdicts)
+    if record is None:
         return False
-    try:
-        added = await transmission.add(r.download_url, download_dir=download_dir)
-    except Exception as exc:
-        logger.warning("Series grab '%s' failed: %s", series.title, exc)
-        return False
-    budget.reserve(download_dir, r.size)
-    _remember(grabs, added, r, f"tv:{series.tmdb_id}")
-    record = MonitorRecord(
-        search=series.title, title=r.title, source=r.source,
-        infohash=r.infohash, download_url=r.download_url, kind="grabbed", at=datetime.now(UTC),
-    )
-    history.add(record)
-    created.append(record)
-    if notifier is not None:
-        try:
-            await notifier.notify(config.notifications, record)
-        except Exception as exc:
-            logger.warning("Series notif '%s' failed: %s", series.title, exc)
+    remember_folder(series_library, series, folder)
+    await sender.announce(record)
     return True
 
 
