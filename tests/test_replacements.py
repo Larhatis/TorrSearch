@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from fakes import SearchBase, TmdbBase, TransmissionBase
+
 from torsearch.config import Config, LibraryConfig, MonitorConfig
 from torsearch.db.database import Database
 from torsearch.library.movies import MovieLibrary
@@ -62,12 +64,12 @@ def _res(title, category=Category.TV):
     )
 
 
-class NoSearch:
+class NoSearch(SearchBase):
     async def search(self, query, category=Category.ALL):
         raise AssertionError("no targeted search expected")
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self):
         self.added: list[str] = []
 
@@ -75,7 +77,7 @@ class FakeTransmission:
         self.added.append(url)
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
 
     async def air_dates(self, tv_id):

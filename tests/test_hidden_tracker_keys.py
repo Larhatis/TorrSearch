@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 
+from fakes import CtxBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, IndexerConfig
@@ -26,7 +27,7 @@ class Indexer:
                              leechers=1, source="t1", category=Category.MOVIES, download_url=SECRET_URL)]
 
 
-class Transmission:
+class Transmission(TransmissionBase):
     def __init__(self):
         self.added: list[tuple[str, str | None]] = []
 
@@ -35,7 +36,7 @@ class Transmission:
         return AddedTorrent(id=9)
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self, tx):
         self.search_service = SearchService([Indexer()])
         self.transmission = tx

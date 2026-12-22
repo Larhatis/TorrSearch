@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from fakes import CtxBase, SearchBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, MonitorConfig, SavedSearch
@@ -25,7 +26,7 @@ def _r(title, infohash=None):
                         download_url="magnet:?xt=urn:btih:" + title, infohash=infohash)
 
 
-class FakeSearch:
+class FakeSearch(SearchBase):
     def __init__(self, results):
         self._results = results
 
@@ -33,7 +34,7 @@ class FakeSearch:
         return list(self._results)
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     """``answer`` is what add() returns: an AddedTorrent, or a bare id like old fakes."""
 
     def __init__(self, answer):
@@ -107,7 +108,7 @@ async def test_series_grab_is_recorded_auto(tmp_path):
 async def test_monitor_runner_passes_the_registry_to_the_cycles(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = ON
         search_service = FakeSearch([_r("Best.2024.MULTi.1080p", infohash="X")])
         transmission = FakeTransmission(AddedTorrent(id=1, info_hash="rh"))
@@ -117,7 +118,7 @@ async def test_monitor_runner_passes_the_registry_to_the_cycles(tmp_path):
 
 
 def test_manual_download_is_recorded_manual(tmp_path):
-    class Ctx:
+    class Ctx(CtxBase):
         search_service = SearchService([])
         transmission = FakeTransmission(AddedTorrent(id=7, info_hash="mm"))
         config = Config()
@@ -133,7 +134,7 @@ def test_manual_download_is_recorded_manual(tmp_path):
     assert g.get("mm").title == "Some.Film.2020.MULTi.1080p"
 
 
-class _ManualCtx:
+class _ManualCtx(CtxBase):
     def __init__(self, answer):
         self.search_service = SearchService([])
         self.transmission = FakeTransmission(answer)

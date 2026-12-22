@@ -1,3 +1,4 @@
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -19,7 +20,7 @@ class FakeIndexer:
         return []
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
 
     async def trending(self, media_type="all", page=1):
@@ -29,7 +30,7 @@ class FakeTmdb:
         return []
 
 
-class FakeJellyfin:
+class FakeJellyfin(JellyfinBase):
     base_url = ""
     enabled = False
 
@@ -37,7 +38,7 @@ class FakeJellyfin:
         return {}
 
 
-class FakeCtx:
+class FakeCtx(CtxBase):
     def __init__(self):
         self.search_service = SearchService([FakeIndexer()])
         self.transmission = None

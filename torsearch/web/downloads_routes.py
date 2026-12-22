@@ -97,7 +97,7 @@ async def downloads_list(request: Request, filter: str = "all"):
 async def scan_jellyfin(request: Request):
     ctx: AppContext = request.app.state.ctx
     ok = False
-    if hasattr(ctx, "jellyfin") and ctx.jellyfin and ctx.jellyfin.enabled:
+    if ctx.jellyfin.enabled:
         try:
             await ctx.jellyfin.refresh()
             ok = True

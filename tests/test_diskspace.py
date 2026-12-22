@@ -1,10 +1,12 @@
+from fakes import TransmissionBase
+
 from torsearch.config import Config, LibraryConfig, PathsConfig
 from torsearch.monitor.diskspace import folder_usage, format_bytes, low_folders
 
 GB = 1_000_000_000
 
 
-class SpaceTransmission:
+class SpaceTransmission(TransmissionBase):
     def __init__(self, free: dict | None = None, default: int | None = None):
         self.free = free or {}
         self.default = default

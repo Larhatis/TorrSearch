@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+from fakes import JellyfinBase, TransmissionBase
+
 from torsearch.config import Config, PathsConfig
 from torsearch.db.database import Database
 from torsearch.library.movies import MovieLibrary
@@ -15,7 +17,7 @@ from torsearch.monitor.history import MonitorHistory
 from torsearch.transmission.client import AddedTorrent
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, answer=None, error=None):
         self._answer = answer if answer is not None else AddedTorrent(id=7, info_hash="hh")
         self._error = error
@@ -104,7 +106,7 @@ async def test_send_release_of_an_unfollowed_series_reuses_its_jellyfin_folder(t
     # not start "Squid Game/" (a second series in Jellyfin).
     from torsearch.jellyfin.client import JellyfinSeries
 
-    class Jelly:
+    class Jelly(JellyfinBase):
         enabled = True
 
         async def series_list(self):

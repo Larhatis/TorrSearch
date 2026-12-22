@@ -201,26 +201,10 @@ async def discover_more(request: Request, source: Source, type: Kind = "movie",
     })
 
 
-async def _get_details(tmdb, media_type: str, tmdb_id: int) -> MediaResult | None:
-    if hasattr(tmdb, "get_details"):
-        res = await tmdb.get_details(media_type, tmdb_id)
-        if res is not None:
-            return res
-    if hasattr(tmdb, "search"):
-        try:
-            results = await tmdb.search("")
-            for m in results:
-                if m.tmdb_id == tmdb_id:
-                    return m
-        except Exception:
-            pass
-    return None
-
-
 @discover_router.get("/discover/{media_type}/{tmdb_id}/modal", response_class=HTMLResponse)
 async def discover_modal(request: Request, media_type: str, tmdb_id: int):
     ctx = request.app.state.ctx
-    m = await _get_details(ctx.tmdb, media_type, tmdb_id)
+    m = await ctx.tmdb.get_details(media_type, tmdb_id)
     if m is None:
         m = MediaResult(
             tmdb_id=tmdb_id,

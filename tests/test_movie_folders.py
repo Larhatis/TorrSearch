@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from fakes import SearchBase, TransmissionBase
+
 from torsearch.config import Config, LibraryConfig, MonitorConfig, PathsConfig
 from torsearch.db.database import Database
 from torsearch.library.episodes import build_movie_download_dir
@@ -23,13 +25,13 @@ def test_movie_folder_follows_jellyfin_convention():
     assert build_movie_download_dir("/f", 'Who? "Me" / You', "2020", 1) == "/f/Who Me You (2020) [tmdbid-1]"
 
 
-class FakeSearch:
+class FakeSearch(SearchBase):
     async def search(self, query, category=Category.ALL):
         return [SearchResult(title="Avatar.2009.MULTi.1080p.BluRay-GRP", size=1, seeders=10, leechers=0,
                              source="t", category=Category.MOVIES, download_url="magnet:a")]
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self):
         self.added = []
 

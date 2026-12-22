@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from fakes import CtxBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, PathsConfig
@@ -15,7 +16,7 @@ from torsearch.transmission.client import AddedTorrent
 from torsearch.web.routes import create_app
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, fail=False):
         self.dirs: list[str | None] = []
         self._fail = fail
@@ -27,7 +28,7 @@ class FakeTransmission:
         return AddedTorrent(id=7)
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self, transmission):
         self.search_service = SearchService([])
         self.transmission = transmission

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+from fakes import CtxBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -76,7 +77,7 @@ class Tmdb(Service):
         return _media(tmdb_id, self.shows[tmdb_id][0], "tv")
 
 
-class Transmission:
+class Transmission(TransmissionBase):
     names: list[str] = []
     down = False
 
@@ -86,7 +87,7 @@ class Transmission:
         return [SimpleNamespace(name=n) for n in self.names]
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self):
         self.search_service = SearchService([])
         self.transmission = Transmission()

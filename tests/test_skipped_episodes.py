@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+from fakes import JellyfinBase
+
 from torsearch.jellyfin.client import JellyfinItem
 from torsearch.library.series import SeriesLibrary
 from torsearch.models import WantedSeries
@@ -22,7 +24,7 @@ def _item(item_id, tmdb="7"):
     return JellyfinItem(id=item_id, name="Lost", media_type="tv", tmdb_id=tmdb)
 
 
-class Jelly:
+class Jelly(JellyfinBase):
     enabled = True
 
     def __init__(self, items, episodes):

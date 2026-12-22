@@ -1,5 +1,6 @@
 import re
 
+from fakes import CtxBase
 from fastapi.testclient import TestClient
 
 from torsearch import __version__
@@ -32,7 +33,7 @@ class _Indexer:
         return list(self._results)
 
 
-class _Ctx:
+class _Ctx(CtxBase):
     def __init__(self, results):
         self.search_service = SearchService([_Indexer(results)])
         self.transmission = None

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from fakes import CtxBase, SearchBase
+
 from torsearch.config import Config, MonitorConfig
 from torsearch.library.movies import MovieLibrary
 from torsearch.library.series import SeriesLibrary
@@ -205,9 +207,9 @@ async def test_monitor_runner_retires_after_its_purge(tmp_path):
     tx = Tx([_t(1, VOST, "aa").model_copy(update={"date_added": now - timedelta(days=50)}),
              _t(2, VF, "bb", done=now - timedelta(hours=3)).model_copy(update={"date_added": now - timedelta(hours=10)})])
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = ON
-        search_service = object()
+        search_service = SearchBase()
         transmission = tx
 
     grabs = _grabs(tmp_path, ("aa", VOST, "auto", "movie:7", now - timedelta(days=50)),
@@ -226,9 +228,9 @@ async def test_a_failure_in_the_removal_never_stops_the_monitor_cycle(tmp_path):
         def all(self):
             raise ValueError("bad row")
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = ON
-        search_service = object()
+        search_service = SearchBase()
         transmission = Tx([])
 
     await MonitorRunner(Ctx(), MonitorHistory(tmp_path / "m.json"), grabs=BrokenGrabs(tmp_path / "g.db")).run_once()

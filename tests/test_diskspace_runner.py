@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime
 
+from fakes import CtxBase, SearchBase, TransmissionBase
+
 from torsearch.config import Config, LibraryConfig, MonitorConfig, PathsConfig, SavedSearch
 from torsearch.library.movies import MovieLibrary
 from torsearch.library.series import SeriesLibrary
@@ -19,7 +21,7 @@ def _r(title, size=10 * GB, infohash="H"):
                         infohash=infohash)
 
 
-class Search:
+class Search(SearchBase):
     def __init__(self, results):
         self._results = results
 
@@ -27,7 +29,7 @@ class Search:
         return list(self._results)
 
 
-class SpaceTransmission:
+class SpaceTransmission(TransmissionBase):
     """Async fake answering ``free_space`` with the same value for every folder."""
 
     def __init__(self, free):
@@ -122,7 +124,7 @@ class MsgNotifier:
 async def test_runner_warns_once_a_day_when_a_disk_is_nearly_full(tmp_path):
     from torsearch.monitor.runner import MonitorRunner
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = Config(monitor=MonitorConfig(enabled=True),
                         paths=PathsConfig(by_category={"movies": "/d/disk1/Films", "tv": "/d/disk2"}))
         search_service = Search([])
@@ -146,7 +148,7 @@ async def test_runner_warns_once_a_day_when_a_disk_is_nearly_full(tmp_path):
 async def test_runner_no_disk_warning_when_surveillance_is_off(tmp_path):
     from torsearch.monitor.runner import MonitorRunner
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = Config(monitor=MonitorConfig(enabled=False),
                         paths=PathsConfig(by_category={"movies": "/d/disk1/Films", "tv": "/d/disk2"}))
         search_service = Search([])
@@ -160,7 +162,7 @@ async def test_runner_no_disk_warning_when_surveillance_is_off(tmp_path):
 async def test_runner_silent_when_disks_have_room(tmp_path):
     from torsearch.monitor.runner import MonitorRunner
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = Config(monitor=MonitorConfig(enabled=True),
                         paths=PathsConfig(by_category={"movies": "/d/disk1/Films", "tv": "/d/disk2"}))
         search_service = Search([])

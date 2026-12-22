@@ -34,7 +34,7 @@ async def _get_context(request: Request, error=None, notice=None):
 
     owned: dict[str, str] = {}
     jf = getattr(ctx, "jellyfin", None)
-    if jf and getattr(jf, "enabled", False) and hasattr(jf, "owned"):
+    if jf and getattr(jf, "enabled", False):
         try:
             owned = await jf.owned()
         except Exception:

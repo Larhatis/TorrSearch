@@ -7,6 +7,7 @@ import secrets
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
+from fakes import CtxBase
 from fastapi.testclient import TestClient
 
 from torsearch.claude.oauth import TorrSearchOAuthProvider
@@ -26,7 +27,7 @@ CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 MCP_HEADERS = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
 
 
-class Ctx:
+class Ctx(CtxBase):
     def __init__(self):
         self.config = Config()
         self.search_service = SearchService([])

@@ -80,7 +80,7 @@ def _category(value: str) -> Category:
 def _enable_surveillance(state) -> None:
     """Following a work turns the surveillance on, like the web UI does."""
     ctx = state.ctx
-    if hasattr(ctx, "update_settings") and not ctx.config.monitor.enabled:
+    if not ctx.config.monitor.enabled:
         from torsearch.settings.mutations import set_monitor
 
         ctx.update_settings(set_monitor(ctx.config, ctx.config.monitor.model_copy(update={"enabled": True})))

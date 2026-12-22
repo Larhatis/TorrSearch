@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
+from fakes import TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.context import AppContext
@@ -21,7 +22,7 @@ def _ep(code_s, code_e, air):
                        code=f"S{code_s:02d}E{code_e:02d}", name=f"Ep {code_e}", air_date=air)
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
 
     async def seasons(self, tv_id):

@@ -138,8 +138,7 @@ def _targeted_due(schedule: SearchSchedule | None, key: str, interval: timedelta
 def _mark_searched(schedule: SearchSchedule | None, key: str, now: datetime,
                    signature: str, search_service) -> None:
     # A search that reached no tracker (all paused after HTTP 429) does not count.
-    available = getattr(search_service, "available", None)
-    if schedule is not None and (available is None or available()):
+    if schedule is not None and search_service.available():
         schedule.mark(key, now, signature)
 
 
@@ -149,7 +148,7 @@ def rss_less_trackers(search_service, feed: list[SearchResult] | None) -> frozen
         return frozenset()
     sources = {r.source for r in feed}
     return frozenset(
-        ix.name for ix in getattr(search_service, "indexers", []) if ix.enabled and ix.name not in sources
+        ix.name for ix in search_service.indexers if ix.enabled and ix.name not in sources
     )
 
 
@@ -173,12 +172,6 @@ async def _search_all(search_service, queries: list[str], category: Category,
                 seen_keys.add(key)
                 all_results.append(r)
     return all_results
-
-
-def _trackers_down(search_service) -> bool:
-    """Every tracker failed: an empty search says nothing (fakes without ``all_down``: no)."""
-    all_down = getattr(search_service, "all_down", None)
-    return bool(all_down and all_down())
 
 
 def select_new(results, filters, seen):
@@ -292,7 +285,7 @@ async def run_cycle(
         matching_series = None
         torrents = None
         if is_tv_search:
-            seen_eps = history.seen_episodes(saved.name) if hasattr(history, "seen_episodes") else set()
+            seen_eps = history.seen_episodes(saved.name)
             clean_sname = parse_release(saved.name).clean_title or saved.name
             norm_sname = normalize_title(clean_sname)
 
@@ -367,7 +360,7 @@ async def run_cycle(
 
 async def _list_torrents_or_none(transmission) -> list | None:
     """Transmission's torrents: ``[]`` without a client, ``None`` when it cannot answer."""
-    if transmission is None or not hasattr(transmission, "list_torrents"):
+    if transmission is None:
         return []
     try:
         return list(await transmission.list_torrents())
@@ -384,36 +377,16 @@ async def _jellyfin_owned(jellyfin) -> dict[str, str] | None:
     """
     if jellyfin is None or not getattr(jellyfin, "enabled", False):
         return {}
-    try:
-        if hasattr(jellyfin, "owned_or_none"):
-            return await jellyfin.owned_or_none()
-        return await jellyfin.owned()
-    except Exception as exc:
-        logger.warning("Jellyfin owned() failed: %s", exc)
-        return None
+    return await jellyfin.owned_or_none()
 
 
-async def _jellyfin_series_items(jellyfin, tmdb_id: int, owned_map: dict[str, str]) -> list[str] | None:
+async def _jellyfin_series_items(jellyfin, tmdb_id: int) -> list[str] | None:
     """Every Jellyfin item of a series: spread over two folders, it is two items there and the
     ownership map only keeps one. ``None`` when Jellyfin cannot answer."""
-    if hasattr(jellyfin, "items_or_none"):
-        items = await jellyfin.items_or_none()
-        if items is None:
-            return None
-        return [i.id for i in items if i.media_type == "tv" and i.tmdb_id == str(tmdb_id)]
-    item_id = owned_map.get(f"tv:{tmdb_id}")
-    return [item_id] if item_id else []
-
-
-async def _jellyfin_episodes(jellyfin, item_id: str) -> set[str] | None:
-    """Episodes Jellyfin holds for a series item, ``None`` when it cannot answer."""
-    try:
-        if hasattr(jellyfin, "episodes_or_none"):
-            return await jellyfin.episodes_or_none(item_id)
-        return await jellyfin.episodes(item_id)
-    except Exception as exc:
-        logger.warning("Jellyfin episodes() failed: %s", exc)
+    items = await jellyfin.items_or_none()
+    if items is None:
         return None
+    return [i.id for i in items if i.media_type == "tv" and i.tmdb_id == str(tmdb_id)]
 
 
 def _movie_needs_grab(movie, jellyfin, owned_map, now, window) -> bool:
@@ -599,7 +572,7 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 verdicts.record(key, now, len(all_results), explain_rejections(all_results, **criteria),
                                 chosen=[pick.title] if pick else [], sent=[pick.title] if pick and sent else [],
                                 targeted=searched,
-                                trackers_down=searched and not all_results and _trackers_down(search_service))
+                                trackers_down=searched and not all_results and search_service.all_down())
             if pick is None and searched:
                 cap = profile.max_movie_size
                 too_big = sum(1 for r in all_results if cap and r.size > cap)
@@ -698,11 +671,11 @@ async def _series_have(
         return set(series.grabbed) | set(series.skipped) | recent | historic | tr_eps
 
     present: set[str] = set()
-    item_ids = await _jellyfin_series_items(jellyfin, series.tmdb_id, owned_map)
+    item_ids = await _jellyfin_series_items(jellyfin, series.tmdb_id)
     if item_ids is None:
         return None
     for item_id in item_ids:
-        found = await _jellyfin_episodes(jellyfin, item_id)
+        found = await jellyfin.episodes_or_none(item_id)
         if found is None:
             return None
         present |= found
@@ -724,9 +697,7 @@ async def _series_air_dates(series, tmdb) -> dict[str, str | None]:
     if tmdb is None or not getattr(tmdb, "enabled", False):
         return {}
     try:
-        if hasattr(tmdb, "air_dates"):
-            return dict(await tmdb.air_dates(series.tmdb_id))
-        return dict.fromkeys(await tmdb.episodes(series.tmdb_id))
+        return dict(await tmdb.air_dates(series.tmdb_id))
     except Exception as exc:
         logger.warning("TMDB episodes for '%s' failed: %s", series.title, exc)
         return {}
@@ -849,7 +820,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
                 verdicts.record(key, now, len(all_results),
                                 explain_rejections(all_results, is_series=True, **criteria),
                                 chosen=chosen, sent=sent, targeted=searched,
-                                trackers_down=searched and not all_results and _trackers_down(search_service))
+                                trackers_down=searched and not all_results and search_service.all_down())
 
         replacements = select_series_replacements(
             all_results,
@@ -937,7 +908,7 @@ async def run_request_availability(requests_store, jellyfin, notifier, config) -
 
 async def fetch_feed(config, search_service, library=None, series_library=None) -> list[SearchResult] | None:
     """Latest releases of every tracker, fetched once per cycle (None = nothing to watch)."""
-    if not config.monitor.enabled or not hasattr(search_service, "recent"):
+    if not config.monitor.enabled:
         return None
     watching = (
         any(s.enabled for s in config.saved_searches)

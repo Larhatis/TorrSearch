@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config, MonitorConfig
@@ -11,7 +12,7 @@ from torsearch.web.routes import create_app
 NOW = datetime(2026, 6, 21, tzinfo=UTC)
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     enabled = True
 
     async def search_type(self, media_type, query, page=1):
@@ -52,7 +53,7 @@ class FakeTmdb:
         return []
 
 
-class _FakeJellyfin:
+class _FakeJellyfin(JellyfinBase):
     base_url = "http://jelly"
 
     def __init__(self, owned=None, episodes=None):
@@ -69,7 +70,7 @@ class _FakeJellyfin:
         return None
 
 
-class FakeCtx:
+class FakeCtx(CtxBase):
     def __init__(self, jf=None):
         self.tmdb = FakeTmdb()
         self.config = Config(monitor=MonitorConfig(enabled=True))

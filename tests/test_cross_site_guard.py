@@ -1,3 +1,4 @@
+from fakes import CtxBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -6,7 +7,7 @@ from torsearch.transmission.client import AddedTorrent
 from torsearch.web.routes import create_app
 
 
-class _Transmission:
+class _Transmission(TransmissionBase):
     def __init__(self):
         self.added = []
 
@@ -15,7 +16,7 @@ class _Transmission:
         return AddedTorrent(id=1)
 
 
-class _Ctx:
+class _Ctx(CtxBase):
     def __init__(self):
         self.search_service = SearchService([])
         self.transmission = _Transmission()

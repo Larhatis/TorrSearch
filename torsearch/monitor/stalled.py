@@ -194,7 +194,7 @@ async def handle_stalled_torrents(
         _unmark_purged(t, record, library, series_library, history, now)
 
         # 5. Forget the grab in the history (no cooldown for a dead download)
-        if history is not None and hasattr(history, "remove_where"):
+        if history is not None:
             history.remove_where(lambda r, t=t: r.kind == "grabbed" and _same_release(r, t))
 
         # 6. Forget it in the registry
@@ -269,7 +269,7 @@ def _unmark_purged(t, record, library, series_library, history=None, now: dateti
 
 def _earlier_movie_grab(history, movie, purged_title: str, now: datetime) -> MonitorRecord | None:
     """The VOSTFR copy a purged French replacement of ``movie`` was meant to supersede, if any."""
-    if history is None or not hasattr(history, "records"):
+    if history is None:
         return None
     search = f"{movie.title} ({movie.year})"
     others = [r for r in history.records()

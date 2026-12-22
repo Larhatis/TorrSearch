@@ -2,6 +2,7 @@ import asyncio
 
 import httpx
 import respx
+from fakes import CtxBase
 
 from torsearch.config import Config, IndexerConfig, MetadataConfig, NotificationChannel
 from torsearch.health import check_all
@@ -20,7 +21,7 @@ class _Service:
         return self._result
 
 
-class _Ctx:
+class _Ctx(CtxBase):
     def __init__(self, config, transmission, jellyfin, tmdb):
         self.config, self.transmission, self.jellyfin, self.tmdb = config, transmission, jellyfin, tmdb
 
@@ -38,18 +39,18 @@ async def test_statuses_in_display_order_with_states():
         respx.get("https://t1.example/api").mock(return_value=httpx.Response(200, content=b"<caps/>"))
         statuses = await check_all(ctx)
     assert [(s.name, s.state) for s in statuses] == [
-        ("Transmission", "ok"), ("Jellyfin", "error"), ("TMDB", "ok"),
+        ("Transmission", "ok"), ("Disques", "off"), ("Jellyfin", "error"), ("TMDB", "ok"),
         ("t1", "ok"), ("t2", "off"), ("Notifications", "off"),
     ]
     assert statuses[0].message == "OK · v4.0.6 · 3 torrents"
-    assert statuses[2].message == "OK"
-    assert "test manuel" in statuses[5].message
+    assert statuses[3].message == "OK"
+    assert "test manuel" in statuses[6].message
 
 
 async def test_unconfigured_services_are_off():
     ctx = _Ctx(Config(), _Service(), _Service(enabled=False), _Service(enabled=False))
     statuses = await check_all(ctx)
-    assert [(s.name, s.state, s.message) for s in statuses[1:]] == [
+    assert [(s.name, s.state, s.message) for s in statuses[2:]] == [
         ("Jellyfin", "off", "Non configuré"), ("TMDB", "off", "Non configuré"),
     ]
 
@@ -57,7 +58,7 @@ async def test_unconfigured_services_are_off():
 async def test_tmdb_key_from_environment_is_flagged():
     ctx = _Ctx(Config(), _Service(), _Service(enabled=False), _Service((True, "OK")))  # no stored key
     statuses = await check_all(ctx)
-    assert statuses[2].message == "OK · via TMDB_API_KEY"
+    assert statuses[3].message == "OK · via TMDB_API_KEY"
 
 
 async def test_a_hanging_service_times_out():

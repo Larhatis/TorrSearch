@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fakes import JellyfinBase, SearchBase, TmdbBase, TransmissionBase
 
 from torsearch.config import Config, LibraryConfig, MonitorConfig
 from torsearch.db.database import Database
@@ -15,7 +16,7 @@ from torsearch.monitor.history import MonitorHistory
 from torsearch.monitor.runner import run_movie_cycle, run_series_cycle
 
 
-class FakeSearchService:
+class FakeSearchService(SearchBase):
     def __init__(self, canned: dict[str, list[SearchResult]] | None = None):
         self._canned = canned or {}
         self.searched: list[tuple[str, Category]] = []
@@ -25,7 +26,7 @@ class FakeSearchService:
         return self._canned.get(query, [])
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self):
         self.added: list[tuple[str, str | None]] = []
 
@@ -123,7 +124,7 @@ async def test_movie_cycle_blacklists_failed_grab_on_rehunt(tmp_path: Path):
     lib.add(movie)
 
     # Fake Jellyfin enabled but returns empty (meaning download failed and movie was not added to Jellyfin)
-    class FakeJellyfin:
+    class FakeJellyfin(JellyfinBase):
         enabled = True
         async def owned(self):
             return {}
@@ -191,7 +192,7 @@ async def test_series_skips_marked_seasons(tmp_path):
         )
     )
 
-    class FakeTmdb:
+    class FakeTmdb(TmdbBase):
         enabled = True
 
         async def episodes(self, tv_id):
@@ -230,7 +231,7 @@ class FakeTransmissionWithList(FakeTransmission):
         ]
 
 
-class FakeJellyfinEmpty:
+class FakeJellyfinEmpty(JellyfinBase):
     enabled = True
 
     async def owned(self):
@@ -272,7 +273,7 @@ async def test_grabbed_movie_absent_everywhere_is_rehunted(tmp_path: Path):
 
 
 async def test_pack_mostly_made_of_left_out_seasons_is_not_taken(tmp_path: Path):
-    class Tmdb:
+    class Tmdb(TmdbBase):
         enabled = True
 
         async def air_dates(self, tv_id):
@@ -334,7 +335,7 @@ async def test_choice_changed_during_the_cycle_counts(tmp_path: Path):
             lib.set_skipped(2, ["S01", "S01E01"])  # chosen while the first series is searched
             return await super().search(query, category)
 
-    class Tmdb:
+    class Tmdb(TmdbBase):
         enabled = True
 
         async def air_dates(self, tv_id):
@@ -351,7 +352,7 @@ async def test_series_cycle_ignores_an_older_show_of_the_same_name(tmp_path: Pat
     series_lib = SeriesLibrary(db)
     series_lib.add(WantedSeries(tmdb_id=10, title="Shogun", year="2024", added_at=datetime.now(UTC)))
 
-    class FakeTmdb:
+    class FakeTmdb(TmdbBase):
         async def episodes(self, tv_id):
             return {"S01E01"}
 

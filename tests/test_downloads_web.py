@@ -1,3 +1,4 @@
+from fakes import JellyfinBase, TransmissionBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -5,7 +6,7 @@ from torsearch.transmission.client import TorrentInfo
 from torsearch.web.routes import create_app
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, torrents=None, fail=False):
         self._torrents = torrents or []
         self._fail = fail
@@ -26,7 +27,7 @@ class FakeTransmission:
         self.calls.append(("remove", tid, delete_data))
 
 
-class FakeJellyfin:
+class FakeJellyfin(JellyfinBase):
     enabled = True
 
     def __init__(self):

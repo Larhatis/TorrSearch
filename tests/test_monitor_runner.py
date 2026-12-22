@@ -1,3 +1,5 @@
+from fakes import CtxBase, JellyfinBase, SearchBase, TmdbBase, TransmissionBase
+
 from torsearch.config import Config, MonitorConfig, SavedSearch
 from torsearch.models import Category, SearchResult
 from torsearch.monitor.history import MonitorHistory
@@ -11,7 +13,7 @@ def _r(title, seeders=10, infohash=None, url=None):
                         infohash=infohash)
 
 
-class FakeSearch:
+class FakeSearch(SearchBase):
     def __init__(self, results, error=False):
         self._results = results
         self._error = error
@@ -22,7 +24,7 @@ class FakeSearch:
         return list(self._results)
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, torrents=None, list_error=False):
         self.added = []
         self.dirs = []
@@ -143,7 +145,7 @@ async def test_run_cycle_resilient_to_search_error(tmp_path):
 async def test_runner_start_and_stop(tmp_path):
     history = MonitorHistory(tmp_path / "m.json")
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = Config(monitor=MonitorConfig(enabled=False))
         search_service = FakeSearch([])
         transmission = FakeTransmission()
@@ -338,7 +340,7 @@ async def test_series_cycle_files_into_the_folder_jellyfin_already_has(tmp_path)
     # existing "Rick.and.Morty" folder, and Jellyfin showed two series.
     from torsearch.config import PathsConfig
 
-    class Jelly:
+    class Jelly(JellyfinBase):
         enabled = True
 
         async def owned(self):
@@ -368,7 +370,7 @@ class _Torrent:
         self.info_hash = info_hash
 
 
-class FakeTransmissionList:
+class FakeTransmissionList(TransmissionBase):
     def __init__(self, torrents, error=False):
         self._torrents = torrents
         self._error = error
@@ -379,7 +381,7 @@ class FakeTransmissionList:
         return list(self._torrents)
 
 
-class FakeJellyfin:
+class FakeJellyfin(JellyfinBase):
     def __init__(self, enabled=True, owned=None, episodes=None, down=False, episodes_down=False):
         self.enabled = enabled
         self._owned = owned or {}
@@ -393,8 +395,11 @@ class FakeJellyfin:
         self.refresh_calls += 1
         return True
 
-    async def owned(self):
+    async def owned_or_none(self):
         self.owned_calls += 1
+        return await super().owned_or_none()
+
+    async def owned(self):
         if self._down:
             raise RuntimeError("503 Service Unavailable")
         return dict(self._owned)
@@ -405,7 +410,7 @@ class FakeJellyfin:
         return set(self._episodes.get(item_id, set()))
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     def __init__(self, enabled=True, episodes=None):
         self.enabled = enabled
         self._episodes = episodes or {}
@@ -864,7 +869,7 @@ async def test_run_soon_during_a_cycle_is_not_lost():
 
     from torsearch.monitor.runner import MonitorRunner
 
-    class Ctx:
+    class Ctx(CtxBase):
         config = Config(monitor=MonitorConfig(enabled=True, interval_minutes=60))
 
     runner = MonitorRunner(Ctx(), history=None)
@@ -912,7 +917,7 @@ async def test_free_search_files_an_episode_in_the_folder_jellyfin_knows(tmp_pat
     from torsearch.config import PathsConfig
     from torsearch.jellyfin.client import JellyfinSeries
 
-    class Jelly:
+    class Jelly(JellyfinBase):
         enabled = True
 
         async def series_list(self):

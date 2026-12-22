@@ -34,7 +34,7 @@ async def movie_detail(request: Request, tmdb_id: int):
     owned = await ctx.jellyfin.owned()
     jf_item_id = owned.get(f"movie:{tmdb_id}")
     jf_enabled = getattr(ctx.jellyfin, "enabled", False)
-    if not jf_item_id and jf_enabled and hasattr(ctx.jellyfin, "find_matching"):
+    if not jf_item_id and jf_enabled:
         match = await ctx.jellyfin.find_matching(title)
         if match and getattr(match, "media_type", None) == "movie":
             jf_item_id = match.id

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from fakes import JellyfinBase, TransmissionBase
+
 from torsearch.jellyfin.client import JellyfinSeries
 from torsearch.library.series import SeriesLibrary
 from torsearch.library.series_folder import (
@@ -29,7 +31,7 @@ def _torrent(name, download_dir, id=1):
                        download_dir=download_dir)
 
 
-class FakeJellyfin:
+class FakeJellyfin(JellyfinBase):
     enabled = True
 
     def __init__(self, paths=None, error=False):
@@ -44,7 +46,7 @@ class FakeJellyfin:
         return self._paths.get(tmdb_id, [])
 
 
-class FakeTransmission:
+class FakeTransmission(TransmissionBase):
     def __init__(self, torrents=(), error=False):
         self._torrents = list(torrents)
         self._error = error
@@ -169,7 +171,7 @@ def test_same_mount_in_both_containers():
 
 # --- Releases of shows that are not followed (manual sends, free searches) ---------------
 
-class FakeJellyfinShows:
+class FakeJellyfinShows(JellyfinBase):
     enabled = True
 
     def __init__(self, shows=None, error=False):

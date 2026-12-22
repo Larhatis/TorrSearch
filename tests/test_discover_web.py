@@ -1,5 +1,6 @@
 import re
 
+from fakes import CtxBase, JellyfinBase, TmdbBase
 from fastapi.testclient import TestClient
 
 from torsearch.config import Config
@@ -7,7 +8,7 @@ from torsearch.models import MediaResult
 from torsearch.web.routes import create_app
 
 
-class FakeTmdb:
+class FakeTmdb(TmdbBase):
     def __init__(self, enabled=True, results=None, movie_results=None, tv_results=None):
         self.enabled = enabled
         self._results = results or []
@@ -16,6 +17,9 @@ class FakeTmdb:
 
     async def search(self, query):
         return list(self._results)
+
+    async def get_details(self, media_type, tmdb_id):
+        return next((m for m in self._results if m.tmdb_id == tmdb_id), None)
 
     async def search_type(self, media_type, query, page=1):
         return [m for m in await self.search(query) if m.media_type == media_type]
@@ -28,7 +32,7 @@ class FakeTmdb:
         return [m for m in self._results if m.media_type == media_type]
 
 
-class FakeJellyfin:
+class FakeJellyfin(JellyfinBase):
     base_url = "http://jelly"
 
     def __init__(self, owned=None):
@@ -38,7 +42,7 @@ class FakeJellyfin:
         return dict(self._owned)
 
 
-class FakeCtx:
+class FakeCtx(CtxBase):
     def __init__(self, tmdb, jellyfin=None):
         self.tmdb = tmdb
         self.config = Config()
