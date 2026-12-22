@@ -1,9 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 
 from pydantic import BaseModel, Field, computed_field
+
+
+def as_utc(when: datetime) -> datetime:
+    """``when``, read as UTC if it names no zone (dates stored by old versions)."""
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
 class Category(str, Enum):

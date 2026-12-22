@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from torsearch.library.episodes import covered_episodes
+from torsearch.library.episodes import covered_episodes, missing_from
 from torsearch.models import SearchResult
 from torsearch.parser.release import ParsedRelease, parse_release
 from torsearch.search.filters import quality_rank
@@ -81,9 +81,6 @@ def evaluate_release(
     if max_size and result.size > max_size:
         return ReleaseEvaluation(acceptable=False, rejection_reason="too_large")
 
-    if blacklist is not None and blacklist.is_blacklisted(result.infohash, result.title):
-        return ReleaseEvaluation(acceptable=False, rejection_reason="blacklisted")
-
     if rules is not None:
         word = rules.excluded_word(result.title)
         if word:
@@ -113,6 +110,10 @@ def evaluate_release(
             rejection_reason="title_mismatch",
             parsed=parsed,
         )
+
+    # After the title: reading the blacklist opens the database, and most results are other works.
+    if blacklist is not None and blacklist.is_blacklisted(result.infohash, result.title):
+        return ReleaseEvaluation(acceptable=False, rejection_reason="blacklisted", parsed=parsed)
 
     if qualities and parsed.resolution not in qualities:
         return ReleaseEvaluation(
@@ -251,7 +252,6 @@ def select_series_releases(
 
     target_missing = set(missing_episodes) if missing_episodes is not None else None
     current_have = set(have_episodes) if have_episodes is not None else set()
-    season_tags = {k for k in current_have if len(k) == 3 and k.startswith("S") and k[1:].isdigit()}
     picks: list[tuple[SearchResult, set[str]]] = []
 
     while True:
@@ -261,8 +261,7 @@ def select_series_releases(
             if target_missing is not None:
                 covered = covered_episodes(ev.parsed.episodes, target_missing)
             else:
-                raw_eps = {ep for ep in ev.parsed.episodes if "E" in ep} - current_have
-                covered = {ep for ep in raw_eps if not any(ep.startswith(st + "E") for st in season_tags)}
+                covered = {ep for ep in missing_from(ev.parsed.episodes, current_have) if "E" in ep}
             if covered:
                 candidates.append((r, ev, covered))
 
@@ -313,7 +312,6 @@ def explain_rejections(
     """
     have = set(have_episodes or ())
     known = set(missing_episodes or ()) | have
-    season_tags = {k for k in have if len(k) == 3 and k.startswith("S") and k[1:].isdigit()}
     rejections: list[tuple[SearchResult, str]] = []
     for r in results:
         ev = evaluate_release(
@@ -337,8 +335,7 @@ def explain_rejections(
         if missing_episodes is not None:
             covered = covered_episodes(episodes, set(missing_episodes))
         else:
-            raw = {ep for ep in episodes if "E" in ep} - have
-            covered = {ep for ep in raw if not any(ep.startswith(st + "E") for st in season_tags)}
+            covered = {ep for ep in missing_from(episodes, have) if "E" in ep}
         if not covered:
             rejections.append((r, "already_have"))
     return rejections

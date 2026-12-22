@@ -70,6 +70,11 @@ def covered_episodes(keys: set[str], wanted: set[str]) -> set[str]:
     return out
 
 
+def missing_from(keys: set[str], have: set[str]) -> set[str]:
+    """The ``keys`` that ``have`` lacks; a season key in ``have`` (``S01``) holds all its episodes."""
+    return {k for k in keys if k not in have and k.split("E")[0] not in have}
+
+
 _INVALID_CHARS_RE = re.compile(r'[/\\?%*:|"<>]')
 _WHITESPACE_RE = re.compile(r"\s+")
 

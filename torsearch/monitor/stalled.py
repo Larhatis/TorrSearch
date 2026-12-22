@@ -4,6 +4,7 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 
 from torsearch.library.episodes import parse_episodes
+from torsearch.models import as_utc
 from torsearch.monitor.grabs import AUTO
 from torsearch.monitor.history import MonitorRecord
 from torsearch.search.decision import wants_better_language
@@ -67,16 +68,12 @@ class PurgeBreaker:
         self.tripped = False
 
 
-def _aware(moment: datetime) -> datetime:
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-
-
 def _sent_by_surveillance(grabs, t) -> bool:
     """Whether the registry records ``t`` as chosen by the surveillance, added at that time."""
     record = grabs.get(t.info_hash) if t.info_hash else None
     if record is None or record.origin != AUTO or t.date_added is None:
         return False
-    return abs(_aware(t.date_added) - _aware(record.added_at)) <= SAME_ADD_TOLERANCE
+    return abs(as_utc(t.date_added) - as_utc(record.added_at)) <= SAME_ADD_TOLERANCE
 
 
 def _purge_reason(t, now: datetime, window: timedelta, patience: bool = True) -> str | None:
@@ -90,7 +87,7 @@ def _purge_reason(t, now: datetime, window: timedelta, patience: bool = True) ->
         return None
     # Never judge a torrent whose age is unknown, nor one younger than the grace period: a
     # fresh torrent is at 0 % without peers while it fetches metadata.
-    if t.date_added is None or now - _aware(t.date_added) < window:
+    if t.date_added is None or now - as_utc(t.date_added) < window:
         return None
     if t.down_rate > 0 or t.peers_sending > 0:
         return None  # still receiving data, whatever the tracker says
@@ -99,7 +96,7 @@ def _purge_reason(t, now: datetime, window: timedelta, patience: bool = True) ->
     if t.percent == 0.0:
         # The tracker announces sources: nothing reaching us is our side's problem (closed
         # port, unreachable peers), not a dead release. Wait longer, but not forever.
-        if patience and t.tracker_seeders and now - _aware(t.date_added) < max(window, SOURCES_PATIENCE):
+        if patience and t.tracker_seeders and now - as_utc(t.date_added) < max(window, SOURCES_PATIENCE):
             logger.debug("Torrent '%s' a 0 %% mais %d source(s) annoncee(s) : on patiente",
                          t.name, t.tracker_seeders)
             return None
@@ -277,10 +274,10 @@ def _earlier_movie_grab(history, movie, purged_title: str, now: datetime) -> Mon
     search = f"{movie.title} ({movie.year})"
     others = [r for r in history.records()
               if r.kind == "grabbed" and r.search == search and not _same_title(r.title, purged_title)]
-    latest = max(others, key=lambda r: r.at if r.at.tzinfo else r.at.replace(tzinfo=UTC), default=None)
+    latest = max(others, key=lambda r: as_utc(r.at), default=None)
     if latest is None:
         return None
-    at = latest.at if latest.at.tzinfo else latest.at.replace(tzinfo=UTC)
+    at = as_utc(latest.at)
     # Only the copy a French replacement was meant to supersede: an older failed grab is not "there".
     return latest if wants_better_language(latest.title, at, now) else None
 

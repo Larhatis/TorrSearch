@@ -4,9 +4,15 @@ import asyncio
 import logging
 from datetime import UTC, date, datetime, timedelta
 
-from torsearch.library.episodes import build_movie_download_dir, build_tv_download_dir, covered_episodes, parse_episodes
+from torsearch.library.episodes import (
+    build_movie_download_dir,
+    build_tv_download_dir,
+    covered_episodes,
+    missing_from,
+    parse_episodes,
+)
 from torsearch.library.series_folder import choose_series_folder, find_release_folder, remember_folder
-from torsearch.models import Category, SearchResult
+from torsearch.models import Category, SearchResult, as_utc
 from torsearch.monitor.diskspace import DiskBudget, format_bytes, low_folders
 from torsearch.monitor.grabs import AUTO, added_hash
 from torsearch.monitor.history import MonitorRecord
@@ -133,7 +139,6 @@ def select_new_tv(results, filters, seen_keys: set[str], seen_episodes: set[str]
     picks: list[SearchResult] = []
     current_eps = set(seen_episodes)
     seen_lower = {k.lower() for k in seen_keys}
-    season_tags = {k for k in current_eps if len(k) == 3 and k.startswith("S") and k[1:].isdigit()}
     fallback_non_episodic: SearchResult | None = None
 
     for result in apply(results, filters):
@@ -141,17 +146,10 @@ def select_new_tv(results, filters, seen_keys: set[str], seen_episodes: set[str]
             continue
         rel_eps = parse_episodes(result.title)
         if rel_eps:
-            unseen = {
-                ep for ep in rel_eps
-                if ep not in current_eps and not any(ep.startswith(st + "E") for st in season_tags)
-            }
-            if not unseen:
+            if not missing_from(rel_eps, current_eps):
                 continue
             picks.append(result)
             current_eps |= rel_eps
-            for ep in rel_eps:
-                if len(ep) == 3 and ep.startswith("S") and ep[1:].isdigit():
-                    season_tags.add(ep)
         else:
             if fallback_non_episodic is None:
                 fallback_non_episodic = result
@@ -411,7 +409,7 @@ def _movie_needs_grab(movie, jellyfin, owned_map, now, window) -> bool:
     if f"movie:{movie.tmdb_id}" in owned_map:
         return False
     if movie.grabbed_at is not None:
-        at = movie.grabbed_at if movie.grabbed_at.tzinfo else movie.grabbed_at.replace(tzinfo=UTC)
+        at = as_utc(movie.grabbed_at)
         if now - at <= window:
             return False
     return True
@@ -467,7 +465,7 @@ def _movie_repack(movie, feed: list[SearchResult], profile, blacklist, now: date
     """A PROPER/REPACK of the release grabbed for ``movie``, found in the RSS feed."""
     if movie.status != "grabbed" or not movie.grabbed_title or movie.grabbed_at is None:
         return None
-    grabbed_at = movie.grabbed_at if movie.grabbed_at.tzinfo else movie.grabbed_at.replace(tzinfo=UTC)
+    grabbed_at = as_utc(movie.grabbed_at)
     for r in feed:
         if r.title == movie.grabbed_title or parse_episodes(r.title):
             continue
@@ -499,10 +497,6 @@ def _french_movie_copy(torrents: list, movie) -> str | None:
     return None
 
 
-def _aware(when: datetime) -> datetime:
-    return when if when.tzinfo else when.replace(tzinfo=UTC)
-
-
 async def _grab_movie_in_french(config, movie, results, profile, blacklist, now, transmission, library, history,
                                 notifier, created, grabs, budget) -> bool:
     """Send the best French release of a movie grabbed without French audio (old copy kept)."""
@@ -513,7 +507,7 @@ async def _grab_movie_in_french(config, movie, results, profile, blacklist, now,
     )
     if best is None or best.title == movie.grabbed_title:
         return False
-    if replacement_reason(parse_release(best.title), movie.grabbed_title, _aware(movie.grabbed_at), now,
+    if replacement_reason(parse_release(best.title), movie.grabbed_title, as_utc(movie.grabbed_at), now,
                           profile.qualities, upgrades=False) != "language":
         return False
     logger.info("VF trouvee pour %s : %s (l'ancienne copie reste, voir Menage)", movie.title, best.title)
@@ -567,7 +561,7 @@ async def run_movie_cycle(config, library, search_service, transmission, history
                 continue
         better_language = (not needs and movie.status == "grabbed" and movie.grabbed_title is not None
                            and movie.grabbed_at is not None
-                           and wants_better_language(movie.grabbed_title, _aware(movie.grabbed_at), now))
+                           and wants_better_language(movie.grabbed_title, as_utc(movie.grabbed_at), now))
         if better_language:
             if torrent_infos is None:
                 try:
@@ -581,7 +575,7 @@ async def run_movie_cycle(config, library, search_service, transmission, history
             elif french_copy is not None:
                 # Added outside TorrSearch: that copy is the one we have (no more hunting).
                 logger.info("Film %s : copie francaise deja dans Transmission (%s)", movie.title, french_copy)
-                library.mark_grabbed(movie.tmdb_id, french_copy, _aware(movie.grabbed_at))
+                library.mark_grabbed(movie.tmdb_id, french_copy, as_utc(movie.grabbed_at))
                 better_language = False
         upgrade = not needs and movie.status == "grabbed" and (profile.upgrades or better_language)
         if not needs and not upgrade:
@@ -685,7 +679,7 @@ def _series_previous(series, records: list[MonitorRecord]) -> dict[str, tuple[st
     for r in records:
         if r.kind != "grabbed" or not _record_matches_series(r, series):
             continue
-        at = r.at if r.at.tzinfo else r.at.replace(tzinfo=UTC)
+        at = as_utc(r.at)
         for ep in parse_episodes(r.title):
             if "E" in ep and (ep not in previous or at > previous[ep][1]):
                 previous[ep] = (r.title, at)
@@ -705,7 +699,7 @@ def _history_episodes(series, records, now, window):
             continue
         keys = parse_episodes(r.title)
         historic |= keys
-        at = r.at if r.at.tzinfo else r.at.replace(tzinfo=UTC)
+        at = as_utc(r.at)
         if now - at <= window:
             recent |= keys
     return recent, historic
@@ -808,10 +802,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             verdicts.unblock(key)  # handled again: an old postponement no longer holds
         air_dates = await _series_air_dates(series, tmdb)
         aired = set(air_dates)
-        if aired:
-            season_tags = {k for k in have if len(k) == 3 and k.startswith("S") and k[1:].isdigit()}
-            if season_tags:
-                have = have | {ep for ep in aired if any(ep.startswith(stag + "E") for stag in season_tags)}
+        have = have | covered_episodes(have, aired)  # a season key holds all its episodes
         # Targeted mode: we know what aired -> only chase the real gaps.
         remaining = (aired - have) if aired else None
         complete = remaining is not None and not remaining

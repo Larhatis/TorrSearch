@@ -18,6 +18,7 @@ from transmission_rpc import (
 )
 
 from torsearch.config import TransmissionConfig
+from torsearch.models import as_utc
 from torsearch.redact import redact
 
 T = TypeVar("T")
@@ -170,7 +171,7 @@ def _to_info(t) -> TorrentInfo:
     date_raw = _field(t, "added_date") or _field(t, "date_added")
     date_val: datetime | None = None
     if isinstance(date_raw, datetime):
-        date_val = date_raw if date_raw.tzinfo else date_raw.replace(tzinfo=UTC)
+        date_val = as_utc(date_raw)
     elif isinstance(date_raw, (int, float)) and date_raw > 0:
         date_val = datetime.fromtimestamp(date_raw, tz=UTC)
 
