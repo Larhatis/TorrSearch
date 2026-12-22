@@ -10,6 +10,7 @@ from torsearch.notifications.notifier import Notifier
 from torsearch.requests.store import RequestStatus
 from torsearch.web.authz import require_admin
 from torsearch.web.templating import templates
+from torsearch.web.watching import start_watching
 
 requests_router = APIRouter()
 
@@ -81,18 +82,22 @@ async def requests_page(request: Request):
     )
 
 
-def _add_to_library(request: Request, req) -> None:
-    now = datetime.now(UTC)
+async def _add_to_library(request: Request, req) -> None:
+    # The request only holds the French title; most releases carry the original one.
+    details = await request.app.state.ctx.tmdb.get_details(req.media_type, req.tmdb_id)
+    work = {
+        "tmdb_id": req.tmdb_id, "title": req.title, "year": req.year, "poster_path": req.poster_path,
+        "original_title": details.original_title if details else None, "added_at": datetime.now(UTC),
+    }
     if req.media_type == "movie":
         library = request.app.state.library
         if library is not None:
-            library.add(WantedMovie(tmdb_id=req.tmdb_id, title=req.title, year=req.year,
-                                    poster_path=req.poster_path, added_at=now))
+            library.add(WantedMovie(**work))
     else:
         series_library = request.app.state.series_library
         if series_library is not None:
-            series_library.add(WantedSeries(tmdb_id=req.tmdb_id, title=req.title, year=req.year,
-                                            poster_path=req.poster_path, added_at=now))
+            series_library.add(WantedSeries(**work))
+    start_watching(request)
 
 
 @requests_router.post("/requests/{request_id}/approve", response_class=HTMLResponse,
@@ -102,7 +107,7 @@ async def approve_request(request: Request, request_id: str):
     req = store.get(request_id) if store else None
     if req is None:
         return _request_list(request, error="Demande introuvable.")
-    _add_to_library(request, req)
+    await _add_to_library(request, req)
     store.set_status(request_id, RequestStatus.APPROVED, _current_user(request))
     return _request_list(request, notice=f"« {req.title} » approuvee et ajoutee.")
 

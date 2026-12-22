@@ -210,6 +210,7 @@ def select_series_releases(
     results: list[SearchResult],
     target_title: str,
     target_original_title: str | None = None,
+    target_year: str | int | None = None,
     missing_episodes: set[str] | None = None,
     have_episodes: set[str] | None = None,
     qualities: list[str] | None = None,
@@ -234,6 +235,7 @@ def select_series_releases(
             r,
             target_title=target_title,
             target_original_title=target_original_title,
+            target_year=target_year,
             is_series=True,
             qualities=qualities,
             min_seeders=min_seeders,
@@ -467,6 +469,7 @@ def select_series_replacements(
     min_seeders: int = 1,
     blacklist: Any = None,
     upgrades: bool = False,
+    target_year: str | int | None = None,
     max_episode_size: int | None = None,
     rules: ReleaseRules | None = None,
 ) -> list[tuple[SearchResult, set[str]]]:
@@ -482,8 +485,8 @@ def select_series_replacements(
             continue
         ev = evaluate_release(
             r, target_title=target_title, target_original_title=target_original_title,
-            is_series=True, qualities=qualities, min_seeders=min_seeders, blacklist=blacklist,
-            rules=rules,
+            target_year=target_year, is_series=True, qualities=qualities, min_seeders=min_seeders,
+            blacklist=blacklist, rules=rules,
         )
         if ev.acceptable and ev.parsed is not None:
             candidates.append((r, ev))

@@ -162,19 +162,17 @@ def select_new_tv(results, filters, seen_keys: set[str], seen_episodes: set[str]
 
 
 def _transmission_series_episodes(torrents, title: str, original_title: str | None = None,
-                                  french_only: bool = False) -> set[str]:
+                                  year: str | None = None, french_only: bool = False) -> set[str]:
     """Episodes of a series among Transmission's torrents (downloading or completed).
 
     ``french_only``: only torrents whose name says French audio (VF hunt).
     """
     from torsearch.parser.release import parse_release
-    from torsearch.search.matcher import match_media_title, normalize_title
+    from torsearch.search.matcher import match_media_title
 
     eps: set[str] = set()
     clean_title = parse_release(title).clean_title or title
-    norm_title = normalize_title(clean_title)
     clean_orig = (parse_release(original_title).clean_title or original_title) if original_title else None
-    norm_orig = normalize_title(clean_orig) if clean_orig else None
     for t in torrents:
         t_eps = parse_episodes(t.name)
         if not t_eps:
@@ -182,12 +180,8 @@ def _transmission_series_episodes(torrents, title: str, original_title: str | No
         rel = parse_release(t.name)
         if french_only and rel.language not in FRENCH_LANGUAGES:
             continue
-        t_clean = normalize_title(rel.clean_title) if rel.clean_title else None
-        matches = (
-            (t_clean and t_clean in (norm_title, norm_orig))
-            or match_media_title(rel, target_title=clean_title, target_original_title=clean_orig, is_series=True)
-        )
-        if matches:
+        if match_media_title(rel, target_title=clean_title, target_original_title=clean_orig, target_year=year,
+                             is_series=True):
             eps |= t_eps
     return eps
 
@@ -665,18 +659,11 @@ async def run_movie_cycle(config, library, search_service, transmission, history
 
 def _record_matches_series(record: MonitorRecord, series) -> bool:
     from torsearch.parser.release import parse_release
-    from torsearch.search.matcher import match_media_title, normalize_title
+    from torsearch.search.matcher import match_media_title
 
-    rel = parse_release(record.title)
-    t_clean = normalize_title(rel.clean_title) if rel.clean_title else None
-    norm_title = normalize_title(series.title)
-    norm_orig = normalize_title(series.original_title) if series.original_title else None
-    return bool(
-        record.search == series.title
-        or (t_clean and t_clean in (norm_title, norm_orig))
-        or match_media_title(
-            rel, target_title=series.title, target_original_title=series.original_title, is_series=True
-        )
+    return record.search == series.title or match_media_title(
+        parse_release(record.title), target_title=series.title, target_original_title=series.original_title,
+        target_year=series.year, is_series=True,
     )
 
 
@@ -735,7 +722,7 @@ async def _series_have(
     (TorrSearch does not mount the disks: Jellyfin and Transmission are what sees the files.)
     """
     recent, historic = _history_episodes(series, records, now, window)
-    tr_eps = _transmission_series_episodes(torrents, series.title, series.original_title)
+    tr_eps = _transmission_series_episodes(torrents, series.title, series.original_title, series.year)
 
     if jellyfin is None or not getattr(jellyfin, "enabled", False):
         return set(series.grabbed) | set(series.skipped) | recent | historic | tr_eps
@@ -837,7 +824,8 @@ async def run_series_cycle(config, series_library, search_service, transmission,
 
         previous = _series_previous(series, records)
         # A French copy already in Transmission (added outside TorrSearch) ends the VF hunt.
-        french_eps = _transmission_series_episodes(torrents, series.title, series.original_title, french_only=True)
+        french_eps = _transmission_series_episodes(torrents, series.title, series.original_title, series.year,
+                                                   french_only=True)
         previous = {ep: grab for ep, grab in previous.items()
                     if not (ep in french_eps and wants_better_language(grab[0], grab[1], now))}
         # Episodes grabbed without French audio: keep looking for their French version.
@@ -870,7 +858,8 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             missing = set(remaining) if remaining is not None else None
             criteria = {
                 "target_title": series.title, "target_original_title": series.original_title,
-                "missing_episodes": missing, "have_episodes": frozenset(have), "qualities": profile.qualities,
+                "target_year": series.year, "missing_episodes": missing,
+                "have_episodes": frozenset(have), "qualities": profile.qualities,
                 "min_seeders": profile.min_seeders, "blacklist": blacklist,
                 "max_episode_size": profile.max_episode_size, "rules": ReleaseRules.from_profile(profile),
             }
@@ -902,6 +891,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             all_results,
             target_title=series.title,
             target_original_title=series.original_title,
+            target_year=series.year,
             previous=previous,
             taken=taken,
             now=now,

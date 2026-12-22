@@ -7,6 +7,7 @@ from torsearch.library.episodes import parse_episodes
 
 # Delimiters and token patterns
 _YEAR_RE = re.compile(r"\b(19\d\d|20\d\d)\b")
+_YEAR_GAP_RE = re.compile(r"[\s._()\[\]]+")
 
 _SEASON_EP_MARKER_RE = re.compile(
     r"\b(?:s\d{1,2}(?:[ ._-]*e\d{1,4})?|season[ ._-]*\d{1,2}|saison[ ._-]*\d{1,2})\b",
@@ -74,6 +75,32 @@ _TEN_BITS_RE = re.compile(r"\b10[ ._-]?bits?\b", re.IGNORECASE)
 _GROUP_RE = re.compile(r"-\s*\[?([A-Za-z0-9]+)\]?\s*(?:\.(?:mkv|mp4|avi))?$", re.IGNORECASE)
 
 
+def find_year(text: str) -> re.Match[str] | None:
+    """The release year in a name or a query, not a year that belongs to the title.
+
+    A year opening the text is the title ("1917"); of two years in a row the second one is the
+    release's ("Blade.Runner.2049.2017"). A range ("2001-2003") keeps its first year.
+    """
+    found = None
+    for m in _YEAR_RE.finditer(text):
+        if found is not None and not _YEAR_GAP_RE.fullmatch(text[found.end():m.start()]):
+            break
+        if m.start() > 0:
+            found = m
+    return found
+
+
+def _find_label(patterns: list[tuple[str, re.Pattern[str]]], title: str,
+                *origins: int) -> tuple[str | None, int | None]:
+    """First label (and its position) searched from each origin in turn."""
+    for origin in origins:
+        for label, pat in patterns:
+            m = pat.search(title, origin)
+            if m:
+                return label, m.start()
+    return None, None
+
+
 def _dynamic_range(title: str) -> tuple[str, ...]:
     return tuple(label for label, pat in _HDR_PATTERNS if pat.search(title))
 
@@ -102,88 +129,32 @@ def parse_release(raw_title: str) -> ParsedRelease:
     # 1. Episodes
     episodes = parse_episodes(title_work)
 
-    # 2. Year
-    year_match = _YEAR_RE.search(title_work)
+    # 2. Year, and where the title ends: a label before that point may be a word of the title
+    # ("The French Dispatch", "Cam"), so labels are searched after it first,
+    # then anywhere ("Movie.FRENCH.2019").
+    year_match = find_year(title_work)
     year = int(year_match.group(1)) if year_match else None
+    sm = _SEASON_EP_MARKER_RE.search(title_work)
+    title_end = min((m.start() for m in (year_match, sm) if m and m.start() > 0), default=0)
 
     # 3. Resolution
-    resolution = "unknown"
-    res_pos = None
-    for label, pat in _RESOLUTION_PATTERNS:
-        m = pat.search(title_work)
-        if m:
-            resolution = label
-            res_pos = m.start()
-            break
+    resolution, res_pos = _find_label(_RESOLUTION_PATTERNS, title_work, title_end, 0)
 
-    # 4. Source & Banned check
-    source = "other"
-    is_banned = False
-    source_pos = None
-    for label, pat in _BANNED_SOURCES:
-        m = pat.search(title_work)
-        if m:
-            source = label
-            is_banned = True
-            source_pos = m.start()
-            break
+    # 4. Source & Banned check (anywhere but the very first word, which is a title)
+    source, source_pos = _find_label(_BANNED_SOURCES, title_work, 1)
+    is_banned = source is not None
     if not is_banned:
-        for label, pat in _CLEAN_SOURCES:
-            m = pat.search(title_work)
-            if m:
-                source = label
-                source_pos = m.start()
-                break
+        source, source_pos = _find_label(_CLEAN_SOURCES, title_work, title_end, 0)
 
-    # 5. Language
-    language = "unknown"
-    lang_pos = None
-    for label, pat in _LANGUAGE_PATTERNS:
-        m = pat.search(title_work)
-        if m:
-            language = label
-            lang_pos = m.start()
-            break
+    # 5. Language, codec, edition
+    language, lang_pos = _find_label(_LANGUAGE_PATTERNS, title_work, title_end, 0)
+    codec, codec_pos = _find_label(_CODEC_PATTERNS, title_work, title_end, 0)
+    edition, edition_pos = _find_label(_EDITION_PATTERNS, title_work, title_end, 0)
 
-    # 6. Codec
-    codec = "unknown"
-    codec_pos = None
-    for label, pat in _CODEC_PATTERNS:
-        m = pat.search(title_work)
-        if m:
-            codec = label
-            codec_pos = m.start()
-            break
-
-    # 7. Edition
-    edition = None
-    edition_pos = None
-    for label, pat in _EDITION_PATTERNS:
-        m = pat.search(title_work)
-        if m:
-            edition = label
-            edition_pos = m.start()
-            break
-
-    # 8. Clean title extraction:
+    # 6. Clean title extraction:
     # Delimiters that mark the end of the title:
     # Season/Episode marker, Year, Resolution, Source, Language, Codec, Edition
-    delimiters = []
-    sm = _SEASON_EP_MARKER_RE.search(title_work)
-    if sm and sm.start() > 0:
-        delimiters.append(sm.start())
-    if year_match and year_match.start() > 0:
-        delimiters.append(year_match.start())
-    if res_pos is not None and res_pos > 0:
-        delimiters.append(res_pos)
-    if source_pos is not None and source_pos > 0:
-        delimiters.append(source_pos)
-    if lang_pos is not None and lang_pos > 0:
-        delimiters.append(lang_pos)
-    if codec_pos is not None and codec_pos > 0:
-        delimiters.append(codec_pos)
-    if edition_pos is not None and edition_pos > 0:
-        delimiters.append(edition_pos)
+    delimiters = [pos for pos in (title_end, res_pos, source_pos, lang_pos, codec_pos, edition_pos) if pos]
 
     if delimiters:
         cutoff = min(delimiters)
@@ -197,18 +168,18 @@ def parse_release(raw_title: str) -> ParsedRelease:
 
     # Normalize clean title: replace dots, underscores, dashes with spaces
     clean = re.sub(r"[._\-+]+", " ", clean)
-    clean = re.sub(r"\s+", " ", clean).strip()
+    clean = re.sub(r"\s+", " ", clean).strip().rstrip(" ([")  # "Title (2017)"
 
     return ParsedRelease(
         raw_title=raw_title,
         clean_title=clean,
         year=year,
         episodes=episodes,
-        resolution=resolution,
-        source=source,
+        resolution=resolution or "unknown",
+        source=source or "other",
         is_banned_source=is_banned,
-        language=language,
-        codec=codec,
+        language=language or "unknown",
+        codec=codec or "unknown",
         edition=edition,
         hdr=_dynamic_range(title_work),
         bit_depth=10 if _TEN_BITS_RE.search(title_work) else None,

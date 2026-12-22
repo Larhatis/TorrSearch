@@ -265,7 +265,8 @@ def _unmark_purged(t, record, library, series_library, history=None, now: dateti
 
         rel = parse_release(t.name)
         for s in series_library.list():
-            if match_media_title(rel, target_title=s.title, target_original_title=s.original_title, is_series=True):
+            if match_media_title(rel, target_title=s.title, target_original_title=s.original_title,
+                                 target_year=s.year, is_series=True):
                 _unmark_series_episodes(series_library, s, t.name)
 
 

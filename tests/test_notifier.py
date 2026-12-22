@@ -121,3 +121,8 @@ async def test_failed_webhook_log_never_contains_url(caplog):
             await Notifier().notify_message([NotificationChannel(name="d", type="discord", url=url)], "t", "b")
     assert "TOKEN-SECRET" not in caplog.text
     assert "HTTP 404" in caplog.text
+
+
+def test_a_purged_torrent_is_not_announced_as_found():
+    _, body = format_record(_record("failed"))
+    assert body.startswith("supprimé (bloqué)")

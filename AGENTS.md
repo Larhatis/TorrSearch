@@ -21,10 +21,20 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.20.0)
+## 2. État actuel (v0.20.1)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- v0.20.1 — correctifs d'un audit complet :
+  - `TorznabIndexer.search` **lève** `IndexerError` (message sans URL ni clé) au lieu de rendre `[]` :
+    l'erreur avalée comptait comme un succès et l'alerte « tracker injoignable » (v0.14.0) ne
+    partait presque jamais. `<error>` 2xx/3xx/5xx = requête refusée ou quota, pas une panne.
+  - Parseur : `find_year` (de deux années qui se suivent, la seconde ; jamais celle qui ouvre le nom),
+    étiquettes cherchées d'abord après la fin du titre (`Blade.Runner.2049.2017`, `Cam.2018`,
+    `The.French.Dispatch.2021`). `normalize_title` : « œ », « & » = « et » = « and ».
+  - `match_media_title(is_series=True)` applique `target_year` : une release datée de plus d'un an
+    avant la série est une autre œuvre (Shogun 1980 / 2024), partout.
+  - Demande approuvée : titre original lu sur TMDB, `start_watching`. Purge annoncée « supprimé (bloqué) ».
 - Chantier 20 — Découvrir enrichi (v0.20.0, spec
   `docs/superpowers/specs/2026-12-22-chantier20-decouvrir-enrichi-design.md`) : note TMDB sur les
   cartes (dès 10 votes) ; note, durée, bande-annonce et plateformes françaises (JustWatch, mention
@@ -405,7 +415,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1144 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1190 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 

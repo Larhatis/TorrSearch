@@ -344,3 +344,22 @@ async def test_choice_changed_during_the_cycle_counts(tmp_path: Path):
     records = await run_series_cycle(cfg, lib, Search({"Dark": [_res("Dark.S01E01.MULTi.1080p")]}),
                                      FakeTransmissionWithList([]), MonitorHistory(db), tmdb=Tmdb())
     assert records == []
+
+
+async def test_series_cycle_ignores_an_older_show_of_the_same_name(tmp_path: Path):
+    db = Database(tmp_path / "test.db")
+    series_lib = SeriesLibrary(db)
+    series_lib.add(WantedSeries(tmdb_id=10, title="Shogun", year="2024", added_at=datetime.now(UTC)))
+
+    class FakeTmdb:
+        async def episodes(self, tv_id):
+            return {"S01E01"}
+
+    search = FakeSearchService({"Shogun": [_res("Shogun.1980.S01E01.FRENCH.1080p", seeders=99),
+                                           _res("Shogun.2024.S01E01.FRENCH.1080p")]})
+    # The old show in Transmission does not count as the new one either.
+    tx = FakeTransmissionWithList(["Shogun.1980.S01E01.FRENCH.720p"])
+    cfg = Config(monitor=MonitorConfig(enabled=True), library=LibraryConfig(qualities=["1080p"]))
+
+    records = await run_series_cycle(cfg, series_lib, search, tx, MonitorHistory(db), tmdb=FakeTmdb())
+    assert [r.title for r in records] == ["Shogun.2024.S01E01.FRENCH.1080p"]

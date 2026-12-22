@@ -66,13 +66,8 @@ def plan_manual_grab(title: str, category: Category, paths, library=None, series
 
 
 def _series_matches(rel: ParsedRelease, series: WantedSeries) -> bool:
-    if not match_media_title(rel, target_title=series.title, target_original_title=series.original_title,
-                             is_series=True):
-        return False
-    # A release older than the show is another show (Shogun 1980 vs Shogun 2024).
-    if rel.year and series.year and series.year[:4].isdigit():
-        return rel.year >= int(series.year[:4]) - 1
-    return True
+    return match_media_title(rel, target_title=series.title, target_original_title=series.original_title,
+                             target_year=series.year, is_series=True)
 
 
 def record_manual_grab(grab: ManualGrab, download_url: str, library=None, series_library=None,
