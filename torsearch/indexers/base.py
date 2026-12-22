@@ -15,10 +15,14 @@ class RateLimited(Exception):
         self.retry_after = retry_after
 
 
+class IndexerError(Exception):
+    """The tracker could not answer. The message is shown to the user: never a URL or a key."""
+
+
 class Indexer(ABC):
     name: str
     enabled: bool
 
     @abstractmethod
     async def search(self, query: str, category: Category) -> list[SearchResult]:
-        ...
+        """Results; raises ``IndexerError`` or ``RateLimited`` when the tracker did not answer."""

@@ -8,7 +8,7 @@ import defusedxml.ElementTree as ET
 import httpx
 
 from torsearch.config import AuthMode, IndexerConfig
-from torsearch.indexers.base import DEFAULT_RETRY_AFTER, Indexer, RateLimited
+from torsearch.indexers.base import DEFAULT_RETRY_AFTER, Indexer, IndexerError, RateLimited
 from torsearch.models import Category, SearchResult
 from torsearch.redact import redact
 
@@ -73,9 +73,14 @@ def _int(value: str | None) -> int:
 def parse_response(xml_bytes: bytes, source: str) -> list[SearchResult]:
     root = ET.fromstring(xml_bytes)
     if root.tag == "error":
-        desc = root.get("description") or "Erreur API Torznab"
+        desc = redact(root.get("description") or "Erreur API Torznab")
+        # Codes 2xx/3xx refuse this request, 5xx is a quota: the tracker itself works.
+        if (root.get("code") or "1")[0] not in "235":
+            raise IndexerError(desc)
         logger.warning("Indexer %s returned API error: %s", source, desc)
         return []
+    if root.tag.rsplit("}", 1)[-1].lower() == "html":
+        raise IndexerError(_HTML_NOT_TORZNAB)
     results: list[SearchResult] = []
     for item in root.iter("item"):
         attr_els = item.findall(f"{TORZNAB_NS}attr")
@@ -222,21 +227,17 @@ class TorznabIndexer(Indexer):
                 raise RateLimited(_retry_after(response))
             response.raise_for_status()
             return parse_response(response.content, self.name)
-        except RateLimited:
-            raise
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code in (401, 403):
-                logger.warning(
-                    "Indexer %s: clé API rejetée (HTTP %d). Vérifiez la clé API dans les réglages.",
-                    self.name,
-                    exc.response.status_code,
-                )
-            else:
-                logger.warning("Indexer %s failed with HTTP %d", self.name, exc.response.status_code)
-            return []
-        except Exception as exc:  # resilience: never raise to the orchestrator
-            logger.warning("Indexer %s failed: %s", self.name, exc)
-            return []
+        # Raised, not swallowed: the search service skips the tracker and dates its outage.
+        except httpx.HTTPStatusError as exc:  # its text embeds the URL, key included: status only
+            code = exc.response.status_code
+            raise IndexerError(f"clé API refusée (HTTP {code})" if code in (401, 403) else f"HTTP {code}") from None
+        except httpx.TimeoutException:
+            raise IndexerError("pas de réponse (timeout)") from None
+        except httpx.HTTPError as exc:
+            raise IndexerError(redact(str(exc)) or type(exc).__name__) from None
+        except ET.ParseError:
+            html = response.text[:200].lstrip().lower().startswith(("<!doctype html", "<html"))
+            raise IndexerError(_HTML_NOT_TORZNAB if html else "réponse invalide (XML illisible)") from None
         finally:
             if owns_client:
                 await client.aclose()
