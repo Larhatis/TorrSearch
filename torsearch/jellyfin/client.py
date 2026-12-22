@@ -38,12 +38,32 @@ class JellyfinSeries:
     episodes: int  # 0 when unknown
 
 
+def _parse_items(payload: dict) -> list[JellyfinItem]:
+    items: list[JellyfinItem] = []
+    for item in payload.get("Items", []):
+        media_type = _MEDIA_TYPES.get(item.get("Type"))
+        if media_type is None:
+            continue
+        tmdb = (item.get("ProviderIds") or {}).get("Tmdb")
+        year = item.get("ProductionYear")
+        original = item.get("OriginalTitle")
+        items.append(JellyfinItem(
+            id=item.get("Id", ""),
+            name=item.get("Name", ""),
+            media_type=media_type,
+            year=int(year) if year else None,
+            tmdb_id=str(tmdb) if tmdb else None,
+            original_title=str(original) if original else None,
+        ))
+    return items
+
+
 class JellyfinClient:
     def __init__(self, config: JellyfinConfig, client: httpx.AsyncClient | None = None, timeout: float = 10.0):
         self._url = config.url.rstrip("/")
         self._api_key = config.api_key
-        self._client = client
-        self._timeout = timeout
+        # Kept open: a page can take ten calls, and a new connection each time costs more than the call.
+        self._client = client or httpx.AsyncClient(timeout=timeout)
         self._items_cache: tuple[float, list[JellyfinItem]] | None = None
         self._series_cache: tuple[float, list[JellyfinSeries]] | None = None
         self._user_id: str | None = None  # "" = no user found
@@ -85,49 +105,26 @@ class JellyfinClient:
             ts, cached_items = self._items_cache
             if now - ts < 30.0:
                 return cached_items
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
-        try:
-            response = await client.get(
-                f"{self._url}/Items",
-                params={
-                    "Recursive": "true",
-                    "IncludeItemTypes": "Movie,Series",
-                    "Fields": "ProviderIds,ProductionYear,OriginalTitle",
-                    "Limit": "10000",
-                },
-                headers=self._auth(),
-            )
-            response.raise_for_status()
-            items: list[JellyfinItem] = []
-            for item in response.json().get("Items", []):
-                media_type = _MEDIA_TYPES.get(item.get("Type"))
-                if media_type is None:
-                    continue
-                tmdb = (item.get("ProviderIds") or {}).get("Tmdb")
-                year = item.get("ProductionYear")
-                orig = item.get("OriginalTitle")
-                items.append(
-                    JellyfinItem(
-                        id=item.get("Id", ""),
-                        name=item.get("Name", ""),
-                        media_type=media_type,
-                        year=int(year) if year else None,
-                        tmdb_id=str(tmdb) if tmdb else None,
-                        original_title=str(orig) if orig else None,
-                    )
-                )
-            self._items_cache = (now, items)
-            return items
-        finally:
-            if owns_client:
-                await client.aclose()
+        response = await self._client.get(
+            f"{self._url}/Items",
+            params={
+                "Recursive": "true",
+                "IncludeItemTypes": "Movie,Series",
+                "Fields": "ProviderIds,ProductionYear,OriginalTitle",
+                "Limit": "10000",
+            },
+            headers=self._auth(),
+        )
+        response.raise_for_status()
+        items = _parse_items(response.json())
+        self._items_cache = (now, items)
+        return items
 
-    async def _counting_user(self, client: httpx.AsyncClient) -> str | None:
+    async def _counting_user(self) -> str | None:
         """A Jellyfin user whose view carries episode counts (an admin first); None if unknown."""
         if self._user_id is None:
             try:
-                response = await client.get(f"{self._url}/Users", headers=self._auth())
+                response = await self._client.get(f"{self._url}/Users", headers=self._auth())
                 response.raise_for_status()
                 data = response.json()
                 if not isinstance(data, list):
@@ -159,13 +156,11 @@ class JellyfinClient:
             return None
         now = time.monotonic()
         if self._series_cache is None or now - self._series_cache[0] >= 30.0:
-            owns_client = self._client is None
-            client = self._client or httpx.AsyncClient(timeout=self._timeout)
             try:
                 # Jellyfin fills RecursiveItemCount only in a user's view: without one every
                 # folder counts 0 and the fuller copy of a duplicated show cannot be told.
-                user_id = await self._counting_user(client)
-                response = await client.get(
+                user_id = await self._counting_user()
+                response = await self._client.get(
                     f"{self._url}/Users/{user_id}/Items" if user_id else f"{self._url}/Items",
                     params={"Recursive": "true", "IncludeItemTypes": "Series", "Limit": "10000",
                             "Fields": "ProviderIds,Path,RecursiveItemCount,OriginalTitle,ProductionYear"},
@@ -188,9 +183,6 @@ class JellyfinClient:
                 logger.warning("Jellyfin series_list() failed: %s", redact(str(exc)))
                 self._user_id = None  # deleted or recreated user: read /Users again next time
                 return None
-            finally:
-                if owns_client:
-                    await client.aclose()
         return list(self._series_cache[1])
 
     async def series_paths(self, tmdb_id: int) -> list[tuple[str, int]] | None:
@@ -205,10 +197,8 @@ class JellyfinClient:
         """Search Jellyfin server directly with searchTerm across the entire library."""
         if not self.enabled or not term.strip():
             return []
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(
+            response = await self._client.get(
                 f"{self._url}/Items",
                 params={
                     "Recursive": "true",
@@ -220,31 +210,10 @@ class JellyfinClient:
                 headers=self._auth(),
             )
             response.raise_for_status()
-            items: list[JellyfinItem] = []
-            for item in response.json().get("Items", []):
-                media_type = _MEDIA_TYPES.get(item.get("Type"))
-                if media_type is None:
-                    continue
-                tmdb = (item.get("ProviderIds") or {}).get("Tmdb")
-                year = item.get("ProductionYear")
-                orig = item.get("OriginalTitle")
-                items.append(
-                    JellyfinItem(
-                        id=item.get("Id", ""),
-                        name=item.get("Name", ""),
-                        media_type=media_type,
-                        year=int(year) if year else None,
-                        tmdb_id=str(tmdb) if tmdb else None,
-                        original_title=str(orig) if orig else None,
-                    )
-                )
-            return items
+            return _parse_items(response.json())
         except Exception as exc:  # resilience: never raise
             logger.warning("Jellyfin search_items(%s) failed: %s", term, exc)
             return []
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def owned(self) -> dict[str, str]:
         items = await self.get_items()
@@ -362,18 +331,13 @@ class JellyfinClient:
         """Trigger a full Jellyfin library scan. Best-effort: never raises."""
         if not self.enabled:
             return False
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.post(f"{self._url}/Library/Refresh", headers=self._auth())
+            response = await self._client.post(f"{self._url}/Library/Refresh", headers=self._auth())
             response.raise_for_status()
             return True
         except Exception as exc:  # resilience: never raise
             logger.warning("Jellyfin refresh() failed: %s", exc)
             return False
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def episodes(self, item_id: str) -> set[str]:
         """Episode keys (e.g. ``S01E02``) physically present for a series item."""
@@ -384,10 +348,8 @@ class JellyfinClient:
         """Like :meth:`episodes`, but ``None`` when Jellyfin cannot answer."""
         if not self.enabled or not item_id:
             return set()
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(f"{self._url}/Shows/{item_id}/Episodes", headers=self._auth())
+            response = await self._client.get(f"{self._url}/Shows/{item_id}/Episodes", headers=self._auth())
             response.raise_for_status()
             keys: set[str] = set()
             for item in response.json().get("Items", []):
@@ -402,31 +364,20 @@ class JellyfinClient:
         except Exception as exc:  # resilience: never raise
             logger.warning("Jellyfin episodes() failed: %s", exc)
             return None
-        finally:
-            if owns_client:
-                await client.aclose()
 
     async def library_folders(self) -> list[tuple[str, str | None, list[str]]]:
         """Libraries as ``(name, collection type, folder paths seen by Jellyfin)``."""
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
-        try:
-            response = await client.get(f"{self._url}/Library/VirtualFolders", headers=self._auth())
-            response.raise_for_status()
-            return [
-                (f.get("Name") or "?", f.get("CollectionType"), list(f.get("Locations") or []))
-                for f in response.json()
-            ]
-        finally:
-            if owns_client:
-                await client.aclose()
+        response = await self._client.get(f"{self._url}/Library/VirtualFolders", headers=self._auth())
+        response.raise_for_status()
+        return [
+            (f.get("Name") or "?", f.get("CollectionType"), list(f.get("Locations") or []))
+            for f in response.json()
+        ]
 
     async def test(self) -> tuple[bool, str]:
         """Connection check for the status panel: never raises, never echoes the key."""
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(f"{self._url}/System/Info", headers=self._auth())
+            response = await self._client.get(f"{self._url}/System/Info", headers=self._auth())
             if response.status_code in (401, 403):
                 return False, "Clé API refusée (401/403)."
             response.raise_for_status()
@@ -442,6 +393,3 @@ class JellyfinClient:
             return False, f"Erreur réseau : {redact(str(exc))}."
         except ValueError:
             return False, "Réponse inattendue (pas un serveur Jellyfin ?)."
-        finally:
-            if owns_client:
-                await client.aclose()
