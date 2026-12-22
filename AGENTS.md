@@ -21,10 +21,17 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.18.1)
+## 2. État actuel (v0.19.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- Chantier 19 — choix des saisons (v0.19.0, spec
+  `docs/superpowers/specs/2026-12-22-chantier19-choix-saisons-design.md`) : tous les boutons
+  « Suivre » ouvrent `GET /series/{id}/follow` (toute la série, prochains épisodes, certaines
+  saisons ; `library/following.py`) ; le `POST` ajoute la série ou remplace son choix
+  (`WantedSeries.skipped`, étiquette de saison et épisodes). `/series/add` n'existe plus. La page
+  derrière la fenêtre se redessine sur l'événement htmx `series-followed`. Le cycle écarte un pack
+  contenant plus d'épisodes écartés que voulus (`_mostly_skipped`).
 - v0.18.1 — Jellyfin renvoie aussi ses collections (`BoxSet`) malgré `IncludeItemTypes` ; elles
   passaient pour des séries (37 « non verifiees » en production), avec l'id TMDB d'une saga.
   `_MEDIA_TYPES` ne garde que `Movie` et `Series`.
@@ -392,7 +399,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1108 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1126 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -438,6 +445,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `claude/` | Connecteur MCP pour Claude : outils (`server.py`), fiches de release (`cards.py`), OAuth (`oauth.py`), plafonds (`limits.py`). |
 | `library/sending.py` | `send_release` : envoi d'une release choisie par une personne (interface ou Claude). |
 | `library/completion.py` | Ce qui manque à Jellyfin : films d'une saga, épisodes d'une série non suivie. |
+| `library/following.py` | Ce que « suivre » une série veut dire : épisodes à écarter selon le choix. |
 | `library/calendar.py` | Construction du calendrier « A venir » (épisodes TMDB + dates de sortie des films). |
 | `logbuffer.py` | Journal en mémoire (page Réglages → Maintenance → Journal). |
 | `health.py` | Panneau d'état : `check_all()` lance tous les `test()` en parallèle. |

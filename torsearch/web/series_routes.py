@@ -5,41 +5,15 @@ from datetime import UTC, date, datetime
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
+from torsearch.library.following import skipped_for
 from torsearch.models import WantedSeries
 from torsearch.web.authz import require_member
 from torsearch.web.templating import templates
-from torsearch.web.watching import start_watching, watched_badge
+from torsearch.web.watching import start_watching
 
 series_router = APIRouter()
 
-
-@series_router.post("/series/add", response_class=HTMLResponse, dependencies=[Depends(require_member)])
-async def series_add(
-    request: Request,
-    tmdb_id: int = Form(...),
-    title: str = Form(...),
-    original_title: str = Form(""),
-    year: str = Form(""),
-    poster_path: str = Form(""),
-):
-    series_library = request.app.state.series_library
-    added = series_library.add(WantedSeries(
-        tmdb_id=tmdb_id, title=title, original_title=original_title or None,
-        year=year or None, poster_path=poster_path or None,
-        added_at=datetime.now(UTC),
-    ))
-    start_watching(request)
-
-    target = request.headers.get("HX-Target", "")
-    if target == "series-detail-view":
-        return await _render_series_detail_response(
-            request, tmdb_id, template_name="partials/series_detail_content.html"
-        )
-    message = "Serie suivie." if added else "Serie deja suivie."
-    if target.startswith("media-action-") or target == "modal-action-wrapper":
-        badge_id = target if target == "modal-action-wrapper" else f"media-action-tv-{tmdb_id}"
-        return watched_badge(request, badge_id, message)
-    return templates.TemplateResponse(request, "partials/toast.html", {"ok": True, "message": message})
+_TMDB_SILENT = "TMDB ne donne pas la liste des saisons : rien n'a change, reessaie plus tard."
 
 
 @series_router.post("/series/{tmdb_id}/remove", response_class=HTMLResponse, dependencies=[Depends(require_member)])
@@ -103,7 +77,7 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
         for ep in s.episodes:
             in_jf = ep.code in jellyfin_episodes
             is_grabbed = ep.code in grabbed_set or season_grabbed
-            is_skipped = ep.code in skipped_set and not is_grabbed
+            is_skipped = (ep.code in skipped_set or s_tag in skipped_set) and not is_grabbed
             is_unaired = bool(ep.air_date and ep.air_date > today)
 
             if in_jf:
@@ -139,14 +113,20 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
                 "badge_class": badge_class,
                 "in_jf": in_jf,
                 "is_grabbed": is_grabbed or is_skipped,
+                "is_skipped": is_skipped,
                 "search_query": f"{title} {ep.code}",
             })
 
         total_episodes = len(s.episodes)
-        acquired_count = sum(1 for ep in enriched_episodes if ep["in_jf"] or ep["is_grabbed"])
-        is_complete = acquired_count >= total_episodes and total_episodes > 0
+        left = [ep for ep in enriched_episodes if not (ep["in_jf"] or ep["is_grabbed"])]
+        ignored = [ep for ep in enriched_episodes if ep["is_skipped"] and not ep["in_jf"]]
+        acquired_count = total_episodes - len(left) - len(ignored)
+        is_complete = not left and total_episodes > 0  # nothing left to hunt
+        is_skipped = s_tag in skipped_set or (bool(ignored) and not acquired_count and not left)
 
-        if is_complete:
+        if is_skipped or (ignored and not left):
+            season_badge = "bg-slate-800 text-slate-400 border-slate-700"
+        elif is_complete:
             season_badge = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
         elif acquired_count > 0:
             season_badge = "bg-amber-500/15 text-amber-300 border-amber-500/30"
@@ -162,6 +142,9 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
             "total_episodes": total_episodes,
             "acquired_count": acquired_count,
             "is_complete": is_complete,
+            # A season partly left out is never ticked for the user: saving would bring it all back.
+            "ignored_count": len(ignored),
+            "is_skipped": is_skipped,
             "badge_class": season_badge,
             "search_query": f"{title} {s_tag}",
             "episodes": enriched_episodes,
@@ -223,6 +206,58 @@ async def _ensure_series_in_library(request: Request, tmdb_id: int) -> WantedSer
     return series
 
 
+async def _follow_window(request: Request, tmdb_id: int, error: str = "", mode: str = "",
+                         chosen: list[int] | None = None):
+    """The window where one chooses what to follow. ``chosen``: the seasons ticked in a refused form."""
+    try:
+        data = await _build_series_detail_data(request, tmdb_id)
+    except HTTPException:
+        return templates.TemplateResponse(request, "partials/follow_modal.html", {"error": _TMDB_SILENT})
+    followed = data["series"]["in_library"]
+    if chosen is None:
+        chosen = [s["season_number"] for s in data["seasons"] if not (s["is_skipped"] or s["ignored_count"])]
+    seasons = [s | {"picked": s["season_number"] in chosen} for s in data["seasons"]]
+    return templates.TemplateResponse(request, "partials/follow_modal.html", {
+        "tmdb_id": tmdb_id, "title": data["series"]["title"], "seasons": seasons, "followed": followed, "error": error,
+        # Never preselected for a followed series: "upcoming" would drop an episode aired since.
+        "mode": mode or ("" if followed else "all"),
+    })
+
+
+@series_router.get("/series/{tmdb_id}/follow", response_class=HTMLResponse, dependencies=[Depends(require_member)])
+async def series_follow_window(request: Request, tmdb_id: int):
+    return await _follow_window(request, tmdb_id)
+
+
+@series_router.post("/series/{tmdb_id}/follow", response_class=HTMLResponse, dependencies=[Depends(require_member)])
+async def series_follow(request: Request, tmdb_id: int, mode: str = Form(""), season: list[int] = Form(default=[])):
+    """Follow a series, or change what is followed of it."""
+    tmdb, library = request.app.state.ctx.tmdb, request.app.state.series_library
+    if mode == "seasons" and not season:
+        return await _follow_window(request, tmdb_id, "Choisis au moins une saison.", mode, season)
+    seasons = await tmdb.seasons(tmdb_id) if mode != "all" else []
+    skipped = skipped_for(mode, seasons, season, date.today())
+    if skipped is None:
+        return await _follow_window(request, tmdb_id, _TMDB_SILENT, mode, season)
+    series = library.get(tmdb_id)
+    if series is not None:
+        library.set_skipped(tmdb_id, skipped)
+        message = f"« {series.title} » : choix enregistre."
+    else:
+        show = await tmdb.get_details("tv", tmdb_id)
+        if show is None:
+            return await _follow_window(request, tmdb_id, _TMDB_SILENT, mode, season)
+        library.add(WantedSeries(
+            tmdb_id=tmdb_id, title=show.title, original_title=show.original_title, year=show.year,
+            poster_path=show.poster_path, added_at=datetime.now(UTC), skipped=skipped,
+        ))
+        message = f"« {show.title} » : serie suivie."
+    start_watching(request)
+    # Closes the window (empty answer); the page behind redraws itself on the event.
+    return templates.TemplateResponse(request, "partials/followed.html", {"tmdb_id": tmdb_id, "message": message},
+                                      headers={"HX-Trigger": "series-followed"})
+
+
 @series_router.get("/series/{tmdb_id}", response_class=HTMLResponse)
 @series_router.get("/series/{tmdb_id}/detail", response_class=HTMLResponse)
 async def series_detail(request: Request, tmdb_id: int):
@@ -270,13 +305,21 @@ async def series_toggle_episode(request: Request, tmdb_id: int, code: str):
 
     code = code.upper().strip()
     grabbed_set = set(series.grabbed) | set(series.skipped)
-    s_tag = code[:3] if len(code) >= 3 and code.startswith("S") else None
+    s_tag = code.split("E")[0] if code.startswith("S") else None
 
-    if series_library:
+    if series_library and s_tag in series.skipped:
+        # Only this episode comes back: the others, TMDB's later additions included, stay left out.
+        season = next((s for s in await request.app.state.ctx.tmdb.seasons(tmdb_id) if s.season_tag == s_tag), None)
+        if season is not None and season.episodes:
+            others = [ep.code for ep in season.episodes if ep.code != code]
+            kept = [k for k in series.skipped if k not in (s_tag, code)]
+            series_library.set_skipped(tmdb_id, kept + [k for k in others if k not in kept])
+    elif series_library:
         if code in grabbed_set or (s_tag and s_tag in grabbed_set):
             to_remove = [code]
             if s_tag and s_tag in grabbed_set:
                 to_remove.append(s_tag)
+            if s_tag and s_tag in series.grabbed:
                 # Keep other episodes in this season marked
                 ctx = request.app.state.ctx
                 seasons_data = await ctx.tmdb.seasons(tmdb_id)

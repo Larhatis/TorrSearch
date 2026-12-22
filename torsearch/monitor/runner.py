@@ -4,7 +4,7 @@ import asyncio
 import logging
 from datetime import UTC, date, datetime, timedelta
 
-from torsearch.library.episodes import build_movie_download_dir, build_tv_download_dir, parse_episodes
+from torsearch.library.episodes import build_movie_download_dir, build_tv_download_dir, covered_episodes, parse_episodes
 from torsearch.library.series_folder import choose_series_folder, find_release_folder, remember_folder
 from torsearch.models import Category, SearchResult
 from torsearch.monitor.diskspace import DiskBudget, format_bytes, low_folders
@@ -263,6 +263,8 @@ async def run_cycle(
                     if norm_sname in (s_clean, s_orig):
                         matching_series = s
                         seen_eps |= set(s.grabbed) | set(s.skipped)
+                        # The series' own cycle weighs such packs; here, none may bring back what was left out.
+                        results = [r for r in results if not _mostly_skipped(r.title, set(s.skipped), set(), set())]
                         break
 
             # 2. Check Transmission for active or completed torrents of this show
@@ -751,6 +753,15 @@ async def _series_have(
     return present | recent | legacy | tr_eps | set(series.skipped)
 
 
+def _mostly_skipped(title: str, skipped: set[str], wanted: set[str], aired: set[str]) -> bool:
+    """A pack holding more episodes the user left out than wanted ones: "S01-S15" for season 15."""
+    keys = set(parse_episodes(title))
+    left_out = skipped | {ep for ep in aired if ep.split("E")[0] in skipped}
+    # A season left out by its tag alone, whose episodes are not known: counts for one.
+    unknown = sum(1 for k in keys & skipped if "E" not in k and not covered_episodes({k}, left_out))
+    return len(covered_episodes(keys, left_out)) + unknown > len(covered_episodes(keys, wanted))
+
+
 async def _series_air_dates(series, tmdb) -> dict[str, str | None]:
     """Aired episodes per TMDB with their air date, or empty when TMDB is unavailable."""
     if tmdb is None or not getattr(tmdb, "enabled", False):
@@ -793,7 +804,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
     window = timedelta(hours=config.monitor.regrab_hours)
     base_tv_dir = config.paths.for_category(Category.TV)
     taken = _taken_keys(records)
-    for series in series_library.list():
+    for listed in series_library.list():
+        series = series_library.get(listed.tmdb_id)  # a cycle is long: the choice may have changed
+        if series is None:
+            continue
         have = await _series_have(
             series, jellyfin, owned_map, records, now, window, torrents=torrents,
         )
@@ -842,6 +856,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             all_results = [r for r in feed or [] if parse_episodes(r.title)]
             if fallback and not complete:  # the French hunt keeps to its daily search
                 all_results += await _search_all(search_service, queries, Category.TV, only=fallback)
+
+        if series.skipped:
+            all_results = [r for r in all_results
+                           if not _mostly_skipped(r.title, set(series.skipped), remaining or set(), aired)]
 
         folder = _folder_once(series, base_tv_dir, jellyfin, transmission)
         newly: list[str] = []

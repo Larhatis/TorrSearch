@@ -1,0 +1,35 @@
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm" data-modal-backdrop>
+  <div class="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6 shadow-2xl">
+    <button data-modal-close class="absolute right-3 top-3 text-slate-400 hover:text-white" aria-label="Fermer"><i class="ti ti-x text-xl"></i></button>
+    <h2 class="pr-8 text-lg font-bold text-white">{{ title or "Suivre la serie" }}</h2>
+    {% if error %}<p class="mt-3 rounded-lg bg-red-500/15 px-3 py-2 text-sm text-red-300"><i class="ti ti-alert-triangle"></i> {{ error }}</p>{% endif %}
+    {% if title %}
+    <p class="mt-1 text-sm text-slate-400">Que veux-tu telecharger ? Ce que tu as deja n'est pas repris.</p>
+    <form hx-post="/series/{{ tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML" hx-disabled-elt="find button" class="mt-4 space-y-2">
+      {% for value, label, help in [
+        ("all", "Toute la serie", "Toutes les saisons, puis les nouveaux episodes."),
+        ("upcoming", "Seulement les prochains episodes", "Rien de ce qui est deja sorti."),
+        ("seasons", "Certaines saisons", "Les saisons annoncees plus tard seront suivies aussi."),
+      ] %}
+      <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-800 bg-slate-800/40 p-3 hover:border-slate-600">
+        <input type="radio" name="mode" value="{{ value }}"{% if mode == value %} checked{% endif %} required class="mt-1 shrink-0">
+        <span class="min-w-0"><span class="block text-sm font-semibold text-slate-100">{{ label }}</span>
+          <span class="block text-xs text-slate-400">{{ help }}</span></span>
+      </label>
+      {% endfor %}
+      {% if seasons %}
+      <div class="max-h-60 space-y-1 overflow-y-auto rounded-lg border border-slate-800 p-2" data-picks-mode="seasons">
+        {% for s in seasons %}
+        <label class="flex cursor-pointer items-center gap-3 rounded px-2 py-2 text-sm hover:bg-slate-800/60">
+          <input type="checkbox" name="season" value="{{ s.season_number }}"{% if s.picked %} checked{% endif %} class="shrink-0">
+          <span class="min-w-0 flex-1 text-slate-200">{{ s.name }}</span>
+          <span class="shrink-0 text-xs text-slate-500">{% if s.acquired_count %}{{ s.acquired_count }}/{{ s.total_episodes }} deja la{% else %}{{ s.total_episodes }} episode{{ "s" if s.total_episodes > 1 }}{% endif %}{% if s.ignored_count %}, {{ s.ignored_count }} ignore{{ "s" if s.ignored_count > 1 }}{% endif %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <button class="mt-2 w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-emerald-400 disabled:opacity-60">{{ "Enregistrer ce choix" if followed else "Suivre" }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

@@ -46,6 +46,12 @@ class SeriesLibrary:
         merged = sorted(set(series.grabbed) | set(keys))
         self._c.upsert(str(tmdb_id), series.model_copy(update={"grabbed": merged}).model_dump(mode="json"))
 
+    def set_skipped(self, tmdb_id: int, keys: list[str]) -> None:  # type: ignore[valid-type]
+        """Replace what the user leaves out of the hunt."""
+        series = self.get(tmdb_id)
+        if series is not None:
+            self._c.upsert(str(tmdb_id), series.model_copy(update={"skipped": keys}).model_dump(mode="json"))
+
     def set_folder(self, tmdb_id: int, folder: str) -> None:
         data = self._c.get(str(tmdb_id))
         if data is None:
