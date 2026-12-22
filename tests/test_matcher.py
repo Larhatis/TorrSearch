@@ -105,3 +105,14 @@ def test_titles_holding_a_year_a_label_or_a_ligature(name, title, original, year
 ])
 def test_another_work_is_still_refused(name, title, year):
     assert not match_media_title(parse_release(name), title, None, year)
+
+
+@pytest.mark.parametrize("name, accepted", [
+    ("Shogun.1980.S01E01.FRENCH.1080p-GRP", False),   # an older show of the same name
+    ("Shogun.2024.S01E01.FRENCH.1080p-GRP", True),
+    ("Shogun.2023.S01E01.FRENCH.1080p-GRP", True),    # one year early: air dates drift
+    ("Shogun.2026.S02E01.FRENCH.1080p-GRP", True),    # the season's own year
+    ("Shogun.S01E01.FRENCH.1080p-GRP", True),
+])
+def test_a_series_refuses_an_older_show_of_the_same_name(name, accepted):
+    assert match_media_title(parse_release(name), "Shogun", None, "2024", is_series=True) is accepted

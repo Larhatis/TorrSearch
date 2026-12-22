@@ -104,13 +104,16 @@ def match_media_title(
     if not title_matched:
         return False
 
-    # Check year if available on both side (for movies)
-    if not is_series and target_year is not None and release.year is not None:
+    # Check year if available on both sides
+    if target_year is not None and release.year is not None:
         try:
-            ty = int(target_year)
-            if abs(release.year - ty) > 1:
-                return False
-        except (ValueError, TypeError):
-            pass
+            ty = int(str(target_year)[:4])
+        except ValueError:
+            return True
+        if is_series:
+            # Older than the show: another one of the same name (Shogun 1980 for Shogun 2024).
+            # Later is fine, releases often carry the season's year.
+            return release.year >= ty - 1
+        return abs(release.year - ty) <= 1
 
     return True
