@@ -25,13 +25,7 @@ from torsearch.users.store import UserStore
 from torsearch.web.auth import AuthSettings
 from torsearch.web.routes import create_app
 
-DEFAULT_SETTINGS_PATH = os.environ.get("TORSEARCH_SETTINGS", "data/settings.json")
 DEFAULT_CONFIG_PATH = os.environ.get("TORSEARCH_CONFIG", "config.yaml")
-DEFAULT_MONITOR_PATH = os.environ.get("TORSEARCH_MONITOR", "data/monitor.json")
-DEFAULT_LIBRARY_PATH = os.environ.get("TORSEARCH_LIBRARY", "data/library.json")
-DEFAULT_SERIES_PATH = os.environ.get("TORSEARCH_SERIES", "data/series.json")
-DEFAULT_USERS_PATH = os.environ.get("TORSEARCH_USERS", "data/users.json")
-DEFAULT_REQUESTS_PATH = os.environ.get("TORSEARCH_REQUESTS", "data/requests.json")
 DEFAULT_DB_PATH = os.environ.get("TORSEARCH_DB", "data/torsearch.db")
 
 logger = logging.getLogger(__name__)
@@ -49,22 +43,15 @@ def _warn_if_weak_admin_password(username: str, password: str) -> None:
 
 
 def build_app(
-    settings_path: str = DEFAULT_SETTINGS_PATH,
     bootstrap_config_path: str = DEFAULT_CONFIG_PATH,
-    monitor_path: str = DEFAULT_MONITOR_PATH,
-    library_path: str = DEFAULT_LIBRARY_PATH,
-    series_path: str = DEFAULT_SERIES_PATH,
-    users_path: str = DEFAULT_USERS_PATH,
-    requests_path: str = DEFAULT_REQUESTS_PATH,
     db_path: str = DEFAULT_DB_PATH,
 ) -> FastAPI:
     db = Database(db_path)
-    store = SettingsStore(db.collection("settings"), bootstrap_config_path=bootstrap_config_path,
-                          migrate_from=settings_path)
+    store = SettingsStore(db.collection("settings"), bootstrap_config_path=bootstrap_config_path)
     ctx = AppContext(store, outages=TrackerOutages(db.collection("tracker_outages")))
-    history = MonitorHistory(db.collection("monitor"), migrate_from=monitor_path)
-    library = MovieLibrary(db.collection("movies"), migrate_from=library_path)
-    series_library = SeriesLibrary(db.collection("series"), migrate_from=series_path)
+    history = MonitorHistory(db.collection("monitor"))
+    library = MovieLibrary(db.collection("movies"))
+    series_library = SeriesLibrary(db.collection("series"))
     blacklist = Blacklist(db.collection("blacklist"))
     grabs = GrabRegistry(db.collection("grabs"))
     verdicts = SearchVerdicts(db.collection("search_verdicts"))
@@ -72,12 +59,12 @@ def build_app(
     log_handler = logbuffer.install()
     # The session key lives next to the database, i.e. in the /data volume under Docker.
     auth = AuthSettings.from_env(data_dir=os.path.dirname(db_path) or ".")
-    users = UserStore(db.collection("users"), migrate_from=users_path)
+    users = UserStore(db.collection("users"))
     if auth.enabled:
         _warn_if_weak_admin_password(auth.username, auth.password)
         if users.is_empty():
             users.bootstrap_admin(auth.username, auth.password)
-    requests_store = RequestStore(db.collection("requests"), migrate_from=requests_path)
+    requests_store = RequestStore(db.collection("requests"))
     monitor = MonitorRunner(
         ctx, history, library=library, series_library=series_library, blacklist=blacklist,
         schedule=SearchSchedule(db.collection("search_schedule")), requests_store=requests_store, grabs=grabs,

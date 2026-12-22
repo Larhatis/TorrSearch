@@ -141,13 +141,6 @@ async def _from_transmission(series: WantedSeries, base_dir: str, transmission, 
     return folders.most_common(1)[0][0] if folders else None
 
 
-async def find_series_folder(series: WantedSeries, base_dir: str, jellyfin=None, transmission=None) -> str | None:
-    """Where the show already lives: Jellyfin first (exact TMDB id), then Transmission."""
-    paths = await _jellyfin_paths(series, jellyfin)
-    return (_from_jellyfin(paths, base_dir) if paths else None) or \
-        await _from_transmission(series, base_dir, transmission)
-
-
 def _remembered(series: WantedSeries, base_dir: str) -> str | None:
     folder = (series.folder or "").rstrip("/")
     return folder if folder and folder_in_base(folder + "/x", base_dir) == folder else None

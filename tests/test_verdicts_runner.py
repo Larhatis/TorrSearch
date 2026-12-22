@@ -179,10 +179,8 @@ def test_build_app_exposes_verdicts_kept_in_the_database(tmp_path):
     from torsearch import main
 
     d = tmp_path / "data"
-    kwargs = {"settings_path": str(d / "settings.json"), "bootstrap_config_path": str(tmp_path / "none.yaml"),
-              "monitor_path": str(d / "monitor.json"), "library_path": str(d / "library.json"),
-              "series_path": str(d / "series.json"), "users_path": str(d / "users.json"),
-              "requests_path": str(d / "requests.json"), "db_path": str(d / "torsearch.db")}
+    kwargs = {"bootstrap_config_path": str(tmp_path / "none.yaml"),
+              "db_path": str(d / "torsearch.db")}
     main.build_app(**kwargs).state.verdicts.block("movie:1", "disk", NOW)
     assert main.build_app(**kwargs).state.verdicts.get("movie:1").blocked == "disk"
 

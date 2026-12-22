@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import UTC, datetime
 from enum import Enum
@@ -34,19 +33,8 @@ class MediaRequest(BaseModel):
 
 
 class RequestStore:
-    def __init__(self, source: Collection | str | Path, migrate_from: str | Path | None = None):
+    def __init__(self, source: Collection | str | Path):
         self._c = as_collection(source, "requests")
-        if migrate_from is not None:
-            self._migrate(Path(migrate_from))
-
-    def _migrate(self, path: Path) -> None:
-        if not path.exists() or not self._c.is_empty():
-            return
-        try:
-            items = json.loads(path.read_text())
-        except (OSError, ValueError):
-            return
-        self._c.replace_all([(r["id"], r) for r in items if r.get("id")])
 
     def _all(self) -> list[MediaRequest]:
         return [MediaRequest.model_validate(d) for d in self._c.all()]

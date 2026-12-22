@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 from enum import Enum
-from pathlib import Path
 
 from pydantic import BaseModel
 
@@ -38,20 +36,8 @@ class UserError(Exception):
 
 
 class UserStore:
-    def __init__(self, collection: Collection, migrate_from: str | Path | None = None):
+    def __init__(self, collection: Collection):
         self._c = collection
-        if migrate_from is not None:
-            self._migrate(Path(migrate_from))
-
-    def _migrate(self, path: Path) -> None:
-        """One-time import of a legacy users.json into the (empty) SQLite collection."""
-        if not path.exists() or not self._c.is_empty():
-            return
-        try:
-            items = json.loads(path.read_text())
-        except (OSError, ValueError):
-            return
-        self._c.replace_all([(u["username"], u) for u in items if u.get("username")])
 
     def list(self) -> list[User]:
         return [User.model_validate(d) for d in self._c.all()]

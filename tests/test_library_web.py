@@ -70,13 +70,6 @@ def test_library_page_warns_when_monitor_off(tmp_path):
     assert "surveillance" in client.get("/library").text.lower()
 
 
-def test_library_remove(tmp_path):
-    client, lib = _client(tmp_path)
-    lib.add(WantedMovie(tmdb_id=1, title="Dune", added_at=NOW))
-    client.post("/library/1/remove")
-    assert lib.list() == []
-
-
 def test_library_marks_owned_movie(tmp_path):
     client, lib = _client(tmp_path)
     lib.add(WantedMovie(tmdb_id=693134, title="Dune", year="2024", added_at=NOW))

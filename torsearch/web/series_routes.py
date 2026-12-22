@@ -21,13 +21,9 @@ async def series_remove(request: Request, tmdb_id: int):
     series_library = request.app.state.series_library
     if series_library:
         series_library.remove(tmdb_id)
-    target = request.headers.get("HX-Target", "")
-    if target == "series-detail-view":
-        return await _render_series_detail_response(
-            request, tmdb_id, template_name="partials/series_detail_content.html"
-        )
-    items = series_library.list() if series_library else []
-    return templates.TemplateResponse(request, "partials/series_list.html", {"series": items})
+    return await _render_series_detail_response(
+        request, tmdb_id, template_name="partials/series_detail_content.html"
+    )
 
 
 async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:

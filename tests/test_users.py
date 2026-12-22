@@ -105,12 +105,3 @@ def test_persistence_round_trip(tmp_path):
     again = UserStore(Database(path).collection("users"))
     assert again.get("bob").role == Role.MEMBER
 
-
-def test_migrates_legacy_json(tmp_path):
-    legacy = tmp_path / "users.json"
-    legacy.write_text(json.dumps([{"username": "old", "password_hash": "x", "role": "admin"}]))
-    store = UserStore(Database(tmp_path / "t.db").collection("users"), migrate_from=legacy)
-    assert store.get("old").role == Role.ADMIN
-    # migration only runs into an empty collection -> no duplication on re-open
-    again = UserStore(Database(tmp_path / "t.db").collection("users"), migrate_from=legacy)
-    assert again.count_admins() == 1

@@ -96,14 +96,6 @@ class Collection:
         with self._db._connect() as con:
             con.execute("DELETE FROM documents WHERE collection=?", (self._name,))
 
-    def replace_all(self, items: list[tuple[str, dict]]) -> None:
-        with self._db._connect() as con:
-            con.execute("DELETE FROM documents WHERE collection=?", (self._name,))
-            con.executemany(
-                "INSERT INTO documents(collection, id, data) VALUES(?, ?, ?)",
-                [(self._name, id, json.dumps(data)) for id, data in items],
-            )
-
     def trim(self, keep_last: int, keep_if: tuple[str, str] | None = None) -> None:
         """Drop all but the most recent ``keep_last`` rows (by insertion order).
 

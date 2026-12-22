@@ -9,7 +9,6 @@ from torsearch.library.series_folder import (
     FolderChoice,
     choose_series_folder,
     find_release_folder,
-    find_series_folder,
     folder_in_base,
     map_library_path,
     new_series_folder,
@@ -81,7 +80,7 @@ def test_new_series_folder_is_identified_by_jellyfin():
 async def test_jellyfin_folder_wins_and_the_fullest_copy_is_kept():
     # Jellyfin knows two folders for the same show (seen in production): keep the fuller one.
     jelly = FakeJellyfin({60625: [("/media/disk2/Rick et Morty", 10), ("/media/disk2/Rick.and.Morty", 81)]})
-    assert await find_series_folder(RICK, BASE, jelly, FakeTransmission()) == "/downloads/disk2/Rick.and.Morty"
+    assert (await choose_series_folder(RICK, BASE, jelly, FakeTransmission())).path == "/downloads/disk2/Rick.and.Morty"
 
 
 async def test_transmission_folder_when_jellyfin_does_not_know_it_yet():
@@ -91,12 +90,12 @@ async def test_transmission_folder_when_jellyfin_does_not_know_it_yet():
         _torrent("Rick.and.Morty.S01.MULTI.1080p-GRP", "/downloads/disk2", 3),  # pack at the root: no series folder
         _torrent("Other.Show.S01E01.1080p-GRP", "/downloads/disk2/Other.Show/Saison 01", 4),
     ]
-    found = await find_series_folder(RICK, BASE, FakeJellyfin(error=True), FakeTransmission(torrents))
-    assert found == "/downloads/disk2/Rick.and.Morty"
+    found = await choose_series_folder(RICK, BASE, FakeJellyfin(error=True), FakeTransmission(torrents))
+    assert found.path == "/downloads/disk2/Rick.and.Morty"
 
 
-async def test_nothing_found_without_any_trace():
-    assert await find_series_folder(RICK, BASE, None, FakeTransmission(error=True)) is None
+async def test_new_folder_without_any_trace():
+    assert (await choose_series_folder(RICK, BASE, None, FakeTransmission(error=True))).path == new_series_folder(BASE, RICK)
 
 
 async def test_jellyfin_folder_is_chosen_and_worth_remembering(tmp_path):
@@ -146,7 +145,8 @@ async def test_transmission_folder_is_not_remembered():
 async def test_transmission_ignores_a_folder_named_after_another_show():
     office = WantedSeries(tmdb_id=2316, title="The Office", year="2005", added_at=NOW)
     torrents = [_torrent("The.Office.S01E01.1080p-GRP", "/downloads/disk2/Le Bureau/Saison 01")]
-    assert await find_series_folder(office, BASE, None, FakeTransmission(torrents)) is None
+    assert (await choose_series_folder(office, BASE, None, FakeTransmission(torrents))).path == \
+        new_series_folder(BASE, office)
 
 
 async def test_remembered_folder_outside_the_tv_folder_is_ignored():

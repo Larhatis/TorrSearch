@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -21,21 +20,9 @@ class MonitorRecord(BaseModel):
 
 
 class MonitorHistory:
-    def __init__(self, source: Collection | str | Path, max_records: int = 1000,
-                 migrate_from: str | Path | None = None):
+    def __init__(self, source: Collection | str | Path, max_records: int = 1000):
         self._c = as_collection(source, "monitor")
         self._max_records = max_records
-        if migrate_from is not None:
-            self._migrate(Path(migrate_from))
-
-    def _migrate(self, path: Path) -> None:
-        if not path.exists() or not self._c.is_empty():
-            return
-        try:
-            items = json.loads(path.read_text())
-        except (OSError, ValueError):
-            return
-        self._c.replace_all([(uuid.uuid4().hex, r) for r in items])
 
     def _all(self) -> list[MonitorRecord]:
         return [MonitorRecord.model_validate(d) for d in self._c.all()]
@@ -86,7 +73,4 @@ class MonitorHistory:
         return removed
 
     def clear(self) -> None:
-        if hasattr(self._c, "clear"):
-            self._c.clear()
-        else:
-            self._c.replace_all([])
+        self._c.clear()

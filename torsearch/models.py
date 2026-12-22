@@ -26,11 +26,6 @@ class SearchResult(BaseModel):
     publish_date: datetime | None = None
     infohash: str | None = None
 
-    @computed_field
-    @property
-    def is_magnet(self) -> bool:
-        return self.download_url.startswith("magnet:")
-
 
 class MediaResult(BaseModel):
     tmdb_id: int

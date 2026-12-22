@@ -75,13 +75,7 @@ def test_session_secret_stored_next_to_database(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     volume = tmp_path / "volume"
     main.build_app(
-        settings_path=str(volume / "settings.json"),
         bootstrap_config_path=str(tmp_path / "missing.yaml"),
-        monitor_path=str(volume / "monitor.json"),
-        library_path=str(volume / "library.json"),
-        series_path=str(volume / "series.json"),
-        users_path=str(volume / "users.json"),
-        requests_path=str(volume / "requests.json"),
         db_path=str(volume / "torsearch.db"),
     )
     assert (volume / ".session_secret").exists()

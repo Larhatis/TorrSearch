@@ -3,11 +3,10 @@ from torsearch.db.database import Database
 from torsearch.settings.store import SettingsStore
 
 
-def _store(tmp_path, bootstrap=None, migrate_from=None):
+def _store(tmp_path, bootstrap=None):
     return SettingsStore(
         Database(tmp_path / "t.db").collection("settings"),
         bootstrap_config_path=bootstrap,
-        migrate_from=migrate_from,
     )
 
 
@@ -41,11 +40,3 @@ def test_save_round_trips(tmp_path):
     loaded = store.load()
     assert loaded.indexers[0].name == "a"
     assert loaded.indexers[0].api_key == "key"
-
-
-def test_migrates_legacy_settings_json(tmp_path):
-    legacy = tmp_path / "settings.json"
-    legacy.write_text(
-        Config(indexers=[IndexerConfig(name="old", url="https://o/api", api_key="k")]).model_dump_json()
-    )
-    assert [ix.name for ix in _store(tmp_path, migrate_from=legacy).load().indexers] == ["old"]

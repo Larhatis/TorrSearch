@@ -62,7 +62,7 @@ async def test_run_cycle_falls_back_to_tracker_hash(tmp_path):
     g = GrabRegistry(tmp_path / "g.db")
     await run_cycle(ON, FakeSearch([_r("Best.2024.MULTi.1080p", infohash="X")]), FakeTransmission(1),
                     MonitorHistory(tmp_path / "m.json"), grabs=g)
-    assert g.is_auto("x")
+    assert g.get("x").origin == "auto"
 
 
 async def test_grab_without_any_hash_records_nothing(tmp_path):
@@ -113,7 +113,7 @@ async def test_monitor_runner_passes_the_registry_to_the_cycles(tmp_path):
         transmission = FakeTransmission(AddedTorrent(id=1, info_hash="rh"))
 
     await MonitorRunner(Ctx(), MonitorHistory(tmp_path / "m.json"), grabs=g).run_once()
-    assert g.is_auto("rh")
+    assert g.get("rh").origin == "auto"
 
 
 def test_manual_download_is_recorded_manual(tmp_path):
