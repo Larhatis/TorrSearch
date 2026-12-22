@@ -92,6 +92,7 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
         jellyfin_episodes = set()
 
     grabbed_set = set(series.grabbed) if series else set()
+    skipped_set = set(series.skipped) if series else set()
     today = date.today().isoformat()
 
     enriched_seasons = []
@@ -102,6 +103,7 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
         for ep in s.episodes:
             in_jf = ep.code in jellyfin_episodes
             is_grabbed = ep.code in grabbed_set or season_grabbed
+            is_skipped = ep.code in skipped_set and not is_grabbed
             is_unaired = bool(ep.air_date and ep.air_date > today)
 
             if in_jf:
@@ -112,6 +114,10 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
                 status = "grabbed"
                 label = "Telecharge"
                 badge_class = "bg-violet-500/15 text-violet-300 border-violet-500/20"
+            elif is_skipped:
+                status = "grabbed"  # acquired as far as the surveillance goes
+                label = "Ignore"
+                badge_class = "bg-slate-800 text-slate-400 border-slate-700"
             elif is_unaired:
                 status = "unaired"
                 label = "A venir"
@@ -132,7 +138,7 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
                 "status_label": label,
                 "badge_class": badge_class,
                 "in_jf": in_jf,
-                "is_grabbed": is_grabbed,
+                "is_grabbed": is_grabbed or is_skipped,
                 "search_query": f"{title} {ep.code}",
             })
 
@@ -240,13 +246,13 @@ async def series_toggle_season(request: Request, tmdb_id: int, season_number: in
         ep_codes = [ep.code for ep in target_season.episodes]
         all_keys = [s_tag] + ep_codes
 
-        grabbed_set = set(series.grabbed)
+        grabbed_set = set(series.grabbed) | set(series.skipped)
         is_already_grabbed = (s_tag in grabbed_set) or (
             bool(ep_codes) and all(ep in grabbed_set for ep in ep_codes)
         )
 
         if is_already_grabbed:
-            series_library.unmark_grabbed(tmdb_id, all_keys)
+            series_library.unmark_grabbed(tmdb_id, all_keys, skipped=True)
         else:
             series_library.mark_grabbed(tmdb_id, all_keys)
 
@@ -263,7 +269,7 @@ async def series_toggle_episode(request: Request, tmdb_id: int, code: str):
     series = await _ensure_series_in_library(request, tmdb_id)
 
     code = code.upper().strip()
-    grabbed_set = set(series.grabbed)
+    grabbed_set = set(series.grabbed) | set(series.skipped)
     s_tag = code[:3] if len(code) >= 3 and code.startswith("S") else None
 
     if series_library:
@@ -283,7 +289,7 @@ async def series_toggle_episode(request: Request, tmdb_id: int, code: str):
                             series_library.mark_grabbed(tmdb_id, other_eps)
                 except Exception:
                     pass
-            series_library.unmark_grabbed(tmdb_id, to_remove)
+            series_library.unmark_grabbed(tmdb_id, to_remove, skipped=True)
         else:
             series_library.mark_grabbed(tmdb_id, [code])
 
@@ -320,7 +326,7 @@ async def series_mark_all(request: Request, tmdb_id: int):
 async def series_unmark_all(request: Request, tmdb_id: int):
     series_library = request.app.state.series_library
     series = series_library.get(tmdb_id) if series_library else None
-    if series and series.grabbed and series_library:
-        series_library.unmark_grabbed(tmdb_id, list(series.grabbed))
+    if series and series_library:
+        series_library.unmark_grabbed(tmdb_id, series.grabbed + series.skipped, skipped=True)
 
     return await _render_series_detail_response(request, tmdb_id, template_name="partials/series_detail_content.html")

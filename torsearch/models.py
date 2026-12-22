@@ -76,6 +76,9 @@ class WantedSeries(BaseModel):
     poster_path: str | None = None
     added_at: datetime
     grabbed: list[str] = Field(default_factory=list)
+    # Episodes the user chose not to fetch: always out of the hunt, unlike ``grabbed``, which the
+    # surveillance corrects itself (deleted from Jellyfin, purged torrent).
+    skipped: list[str] = Field(default_factory=list)
     folder: str | None = None  # Transmission path of the series folder, chosen once (library/series_folder.py)
 
     @computed_field

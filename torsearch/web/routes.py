@@ -27,6 +27,7 @@ from torsearch.web.authz import effective_role, require_admin, require_member
 from torsearch.web.calendar_routes import calendar_router
 from torsearch.web.claude_routes import claude_router
 from torsearch.web.cleanup_routes import cleanup_router
+from torsearch.web.completion_routes import completion_router
 from torsearch.web.discover_routes import discover_router
 from torsearch.web.downloads_routes import downloads_router
 from torsearch.web.forms import GB, split_words, to_int, to_size_bytes
@@ -222,6 +223,7 @@ def create_app(
     ctx: AppContext, history=None, monitor=None, auth: AuthSettings | None = None, library=None,
     series_library=None, users=None, requests_store=None, blacklist=None, db=None, log_handler=None,
     grabs=None, public_url: str | None = None, claude_provider=None, verdicts=None,
+    completion=None,
 ) -> FastAPI:
     if auth is None:
         auth = AuthSettings(enabled=False)
@@ -239,6 +241,8 @@ def create_app(
             finally:
                 if monitor is not None:
                     await monitor.stop()
+                if completion is not None:
+                    await completion.stop()
 
     app = FastAPI(title="TorrSearch", lifespan=lifespan)
     app.state.ctx = ctx
@@ -252,6 +256,7 @@ def create_app(
     app.state.blacklist = blacklist
     app.state.grabs = grabs
     app.state.verdicts = verdicts
+    app.state.completion = completion
     app.state.db = db
     app.state.log_handler = log_handler
     app.state.login_throttle = LoginThrottle()
@@ -275,6 +280,7 @@ def create_app(
     app.include_router(downloads_router, dependencies=[Depends(require_member)])
     app.include_router(surveillance_router, dependencies=[Depends(require_admin)])
     app.include_router(auth_router)
+    app.include_router(completion_router, dependencies=[Depends(require_admin)])
     app.include_router(discover_router)
     app.include_router(library_router)
     app.include_router(movie_router)

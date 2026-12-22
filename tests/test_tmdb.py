@@ -320,3 +320,31 @@ async def test_partial_seasons_are_not_cached():
         await client.seasons(9)
         await client.seasons(9)
     assert s2.call_count == 2  # failed season retried, not cached
+
+
+async def test_saga_id_of_a_movie():
+    client = TmdbClient(MetadataConfig(tmdb_api_key="K"))
+    with respx.mock:
+        base = "https://api.themoviedb.org/3/movie"
+        respx.get(f"{base}/1").mock(return_value=httpx.Response(200, json={"belongs_to_collection": {"id": 86}}))
+        respx.get(f"{base}/2").mock(return_value=httpx.Response(200, json={"belongs_to_collection": None}))
+        respx.get(f"{base}/3").mock(return_value=httpx.Response(404))  # removed from TMDB
+        respx.get(f"{base}/4").mock(return_value=httpx.Response(500))
+        assert [await client.saga_id(i) for i in (1, 2, 3, 4)] == [86, 0, 0, None]
+
+
+async def test_saga_lists_released_movies_only():
+    client = TmdbClient(MetadataConfig(tmdb_api_key="K"))
+    payload = {"name": "Dune - Saga", "parts": [
+        {"id": 2, "title": "Dune : Deuxieme partie", "release_date": "2024-02-27", "poster_path": "/b.jpg"},
+        {"id": 1, "title": "Dune", "original_title": "Dune", "release_date": "2021-09-15"},
+        {"id": 3, "title": "Dune 3", "release_date": "2999-12-18"},
+        {"id": 4, "title": "Dune 4", "release_date": ""},
+    ]}
+    with respx.mock:
+        respx.get("https://api.themoviedb.org/3/collection/86").mock(return_value=httpx.Response(200, json=payload))
+        saga = await client.saga(86)
+        respx.get("https://api.themoviedb.org/3/collection/87").mock(return_value=httpx.Response(500))
+        assert await client.saga(87) is None
+    assert saga is not None and saga[0] == "Dune - Saga"
+    assert [(m.tmdb_id, m.year) for m in saga[1]] == [(1, "2021"), (2, "2024")]

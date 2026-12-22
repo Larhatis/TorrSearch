@@ -21,10 +21,20 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.17.0)
+## 2. État actuel (v0.18.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- Chantier 18 — compléter ma bibliothèque (v0.18.0, spec
+  `docs/superpowers/specs/2026-12-22-chantier18-completer-bibliotheque-design.md`) :
+  `/discover/complete` (admin, lien « Completer » de Découvrir) liste les films manquants des sagas
+  commencées et les épisodes manquants des séries **non suivies** de Jellyfin. `library/completion.py` :
+  `scan()` (tâche de fond `LibraryCompletion`, résultat en base `completion`, périmé après 24 h ;
+  saga de chaque film dans `movie_sagas`, 30 jours). Une réponse absente ⇒ « non verifiee », jamais
+  « manquant » ; une série numérotée autrement que TMDB est signalée sans bouton. « Suivre la suite »
+  range les trous plus anciens dans `WantedSeries.skipped` : jamais cherchés, quoi que disent
+  l'historique ou une purge. La surveillance additionne tous les dossiers Jellyfin d'une série. Rien n'est envoyé sans clic.
+  `JellyfinClient.episodes_or_none` lit `IndexNumberEnd` (fichier double), surveillance comprise.
 - Chantier 17 — retrait de l'ancienne VOSTFR (v0.17.0, spec
   `docs/superpowers/specs/2026-12-21-chantier17-retrait-vostfr-design.md`) :
   `monitor/retire.py` `retire_replaced_copies`, appelé après la purge à chaque cycle (erreurs
@@ -379,7 +389,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1066 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1107 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -424,6 +434,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `monitor/verdicts.py` | Dernier passage par œuvre (`SearchVerdicts`, collection `search_verdicts`) : résultats, raisons de refus, report. |
 | `claude/` | Connecteur MCP pour Claude : outils (`server.py`), fiches de release (`cards.py`), OAuth (`oauth.py`), plafonds (`limits.py`). |
 | `library/sending.py` | `send_release` : envoi d'une release choisie par une personne (interface ou Claude). |
+| `library/completion.py` | Ce qui manque à Jellyfin : films d'une saga, épisodes d'une série non suivie. |
 | `library/calendar.py` | Construction du calendrier « A venir » (épisodes TMDB + dates de sortie des films). |
 | `logbuffer.py` | Journal en mémoire (page Réglages → Maintenance → Journal). |
 | `health.py` | Panneau d'état : `check_all()` lance tous les `test()` en parallèle. |

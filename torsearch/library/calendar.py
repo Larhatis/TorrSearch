@@ -33,7 +33,7 @@ async def _series_entries(tmdb, series, today: date, start: date, end: date) -> 
     except Exception as exc:
         logger.warning("Calendar: TMDB seasons for '%s' failed: %s", series.title, exc)
         return []
-    grabbed = set(series.grabbed)
+    grabbed = set(series.grabbed) | set(series.skipped)
     entries: list[CalendarEntry] = []
     for season in seasons:
         for ep in season.episodes:

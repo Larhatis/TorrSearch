@@ -262,7 +262,7 @@ async def run_cycle(
                     s_orig = normalize_title(s.original_title) if s.original_title else None
                     if norm_sname in (s_clean, s_orig):
                         matching_series = s
-                        seen_eps |= set(s.grabbed)
+                        seen_eps |= set(s.grabbed) | set(s.skipped)
                         break
 
             # 2. Check Transmission for active or completed torrents of this show
@@ -375,6 +375,18 @@ async def _jellyfin_owned(jellyfin) -> dict[str, str] | None:
     except Exception as exc:
         logger.warning("Jellyfin owned() failed: %s", exc)
         return None
+
+
+async def _jellyfin_series_items(jellyfin, tmdb_id: int, owned_map: dict[str, str]) -> list[str] | None:
+    """Every Jellyfin item of a series: spread over two folders, it is two items there and the
+    ownership map only keeps one. ``None`` when Jellyfin cannot answer."""
+    if hasattr(jellyfin, "items_or_none"):
+        items = await jellyfin.items_or_none()
+        if items is None:
+            return None
+        return [i.id for i in items if i.media_type == "tv" and i.tmdb_id == str(tmdb_id)]
+    item_id = owned_map.get(f"tv:{tmdb_id}")
+    return [item_id] if item_id else []
 
 
 async def _jellyfin_episodes(jellyfin, item_id: str) -> set[str] | None:
@@ -724,16 +736,19 @@ async def _series_have(
     tr_eps = _transmission_series_episodes(torrents, series.title, series.original_title)
 
     if jellyfin is None or not getattr(jellyfin, "enabled", False):
-        return set(series.grabbed) | recent | historic | tr_eps
+        return set(series.grabbed) | set(series.skipped) | recent | historic | tr_eps
 
-    present: set[str] | None = set()
-    item_id = owned_map.get(f"tv:{series.tmdb_id}")
-    if item_id:
-        present = await _jellyfin_episodes(jellyfin, item_id)
-        if present is None:
+    present: set[str] = set()
+    item_ids = await _jellyfin_series_items(jellyfin, series.tmdb_id, owned_map)
+    if item_ids is None:
+        return None
+    for item_id in item_ids:
+        found = await _jellyfin_episodes(jellyfin, item_id)
+        if found is None:
             return None
+        present |= found
     legacy = set(series.grabbed) - historic
-    return present | recent | legacy | tr_eps
+    return present | recent | legacy | tr_eps | set(series.skipped)
 
 
 async def _series_air_dates(series, tmdb) -> dict[str, str | None]:
