@@ -11,10 +11,11 @@ from torsearch.redact import redact
 logger = logging.getLogger(__name__)
 
 _TITLE = "TorrSearch - surveillance"
+_KINDS = {"grabbed": "grabbé", "failed": "supprimé (bloqué)"}
 
 
 def format_record(record: MonitorRecord) -> tuple[str, str]:
-    kind = "grabbé" if record.kind == "grabbed" else "trouvé"
+    kind = _KINDS.get(record.kind, "trouvé")
     body = f"{kind} · {record.search} : {record.title} ({record.source})"
     return _TITLE, body
 

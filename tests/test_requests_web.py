@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -16,6 +17,7 @@ from torsearch.web.routes import create_app
 
 class FakeTmdb:
     enabled = True
+    details = None
 
     async def trending(self, media_type="all", page=1):
         return [] if media_type == "tv" else [MediaResult(tmdb_id=603, media_type="movie", title="The Matrix",
@@ -23,6 +25,9 @@ class FakeTmdb:
 
     async def search(self, q):
         return []
+
+    async def get_details(self, media_type, tmdb_id):
+        return self.details
 
 
 class FakeJellyfin:
@@ -105,6 +110,22 @@ def test_admin_approves_request_adds_to_library(tmp_path):
     assert resp.status_code == 200
     assert store.get(req.id).status == RequestStatus.APPROVED
     assert [m.tmdb_id for m in library.list()] == [603]
+
+
+def test_approved_request_is_watched_like_any_other(tmp_path):
+    # The French title alone would refuse "Dune.Part.Two.2024.MULTi", and nothing hunts it
+    # while the surveillance is off.
+    client, store, library = _client(tmp_path)
+    ctx, woken = client.app.state.ctx, []
+    ctx.tmdb.details = MediaResult(tmdb_id=693134, media_type="movie", title="Dune : Deuxième partie",
+                                   original_title="Dune: Part Two", year="2024", overview="")
+    ctx.update_settings = lambda config: setattr(ctx, "config", config)
+    client.app.state.monitor = SimpleNamespace(wake=lambda: woken.append(1))
+    req = store.add("guest", "movie", 693134, "Dune : Deuxième partie", "2024", None)
+    _login(client, "admin")
+    client.post(f"/requests/{req.id}/approve")
+    assert library.get(693134).original_title == "Dune: Part Two"
+    assert ctx.config.monitor.enabled and woken
 
 
 def test_admin_rejects_request(tmp_path):
