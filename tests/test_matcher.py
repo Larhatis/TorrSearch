@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from torsearch.parser.release import parse_release
 from torsearch.search.matcher import match_media_title
 
@@ -74,3 +76,32 @@ def test_accents_and_punctuation_normalization():
 
     rel_swat = parse_release("S.W.A.T.S01E01.720p")
     assert match_media_title(rel_swat, target_title="S.W.A.T.", is_series=True) is True
+
+
+@pytest.mark.parametrize("name, title, original, year", [
+    ("Blade.Runner.2049.2017.MULTi.1080p.BluRay.x264-GRP", "Blade Runner 2049", None, "2017"),
+    ("Blade Runner 2049 (2017) MULTi 1080p", "Blade Runner 2049", None, "2017"),
+    ("Wonder.Woman.1984.2020.MULTi.1080p.WEB-GRP", "Wonder Woman 1984", None, "2020"),
+    ("Wonder.Woman.1984.MULTi.1080p.WEB-GRP", "Wonder Woman 1984", None, "2020"),  # no release year
+    ("1917.2019.MULTi.1080p-GRP", "1917", None, "2019"),
+    ("1917.MULTi.1080p-GRP", "1917", None, "2019"),
+    ("2012.2009.MULTi.1080p-GRP", "2012", None, "2009"),
+    ("2001.A.Space.Odyssey.1968.MULTi.2160p-GRP", "2001 : L'Odyssée de l'espace", "2001: A Space Odyssey", "1968"),
+    ("The.French.Dispatch.2021.FRENCH.1080p-GRP", "The French Dispatch", None, "2021"),
+    ("Lilo.et.Stitch.2025.MULTi.1080p-GRP", "Lilo & Stitch", None, "2025"),
+    ("Fast.and.Furious.2009.MULTi.1080p-GRP", "Fast & Furious", None, "2009"),
+    ("Deadpool.Wolverine.2024.MULTi.1080p-GRP", "Deadpool & Wolverine", None, "2024"),
+    ("Coeurs.Noirs.2023.FRENCH.1080p-GRP", "Cœurs noirs", None, "2023"),
+    ("ET.L.Extra.Terrestre.1982.MULTi.1080p-GRP", "E.T. l'extra-terrestre", None, "1982"),
+])
+def test_titles_holding_a_year_a_label_or_a_ligature(name, title, original, year):
+    assert match_media_title(parse_release(name), title, original, year)
+
+
+@pytest.mark.parametrize("name, title, year", [
+    ("Dune.1984.MULTi.1080p-GRP", "Dune", "2021"),
+    ("Blade.Runner.1982.MULTi.1080p-GRP", "Blade Runner 2049", "2017"),
+    ("Blade.Runner.2049.2017.MULTi.1080p-GRP", "Blade Runner", "1982"),
+])
+def test_another_work_is_still_refused(name, title, year):
+    assert not match_media_title(parse_release(name), title, None, year)

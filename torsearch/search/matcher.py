@@ -8,17 +8,25 @@ from torsearch.parser.release import ParsedRelease
 _ARTICLES_RE = re.compile(r"^(the|le|la|les|l|un|une|des)\s+", re.IGNORECASE)
 
 
+# NFKD leaves these letters alone.
+_LIGATURES = str.maketrans({"œ": "oe", "Œ": "Oe", "æ": "ae", "Æ": "Ae"})
+_AND_RE = re.compile(r"(?<= )(?:&|et)(?= )")
+
+
 def normalize_title(title: str) -> str:
     """Normalize a title for strict comparison: strip accents, punctuation and excess spaces."""
     if not title:
         return ""
+    title = title.translate(_LIGATURES).replace("&", " & ")
     # Strip accents / diacritics
     nfkd = unicodedata.normalize("NFKD", title)
     no_accents = "".join(c for c in nfkd if not unicodedata.combining(c))
     # Replace punctuation and special chars with space
     clean = re.sub(r"[._\-+':;!?/\\()\[\]]+", " ", no_accents)
     # Lowercase and collapse spaces
-    return re.sub(r"\s+", " ", clean).strip().lower()
+    norm = re.sub(r"\s+", " ", clean).strip().lower()
+    # "&", "et" and "and" are one word, except first ("E.T." may be written "ET").
+    return _AND_RE.sub("and", norm)
 
 
 _YEAR_WORD_RE = re.compile(r"^(19|20)\d\d$")
@@ -51,7 +59,8 @@ _strip_articles = strip_articles
 
 
 def _alnum_only(norm_title: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", norm_title)
+    """Letters and digits, without "and": releases often drop it ("Deadpool.Wolverine")."""
+    return re.sub(r"[^a-z0-9]", "", norm_title.replace(" and ", " "))
 
 
 def match_media_title(
@@ -68,6 +77,8 @@ def match_media_title(
 
     release_alnum = _alnum_only(release_norm)
     release_no_art = _strip_articles(release_norm)
+    # No release year ("Wonder.Woman.1984.MULTi"): the one read belongs to the title.
+    with_year = f"{release_norm} {release.year}" if release.year else None
 
     targets = [target_title]
     if target_original_title and target_original_title.strip():
@@ -78,6 +89,8 @@ def match_media_title(
         tgt_norm = normalize_title(tgt)
         if not tgt_norm:
             continue
+        if tgt_norm == with_year:
+            return True
         if release_norm == tgt_norm:
             title_matched = True
             break

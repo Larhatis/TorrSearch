@@ -6,10 +6,9 @@ from typing import Any
 
 from torsearch.library.episodes import covered_episodes, parse_episodes
 from torsearch.models import SearchResult
-from torsearch.parser.release import parse_release
+from torsearch.parser.release import find_year, parse_release
 from torsearch.search.matcher import normalize_title, strip_articles
 
-_YEAR_RE = re.compile(r"\b(19\d\d|20\d\d)\b")
 _SEASON_EP_STRIP_RE = re.compile(
     r"\b(?:s\d{1,2}(?:[ ._-]*e\d{1,4})?|season[ ._-]*\d{1,2}|saison[ ._-]*\d{1,2})\b",
     re.IGNORECASE,
@@ -22,6 +21,10 @@ _NUMERAL_SYNONYMS: dict[str, set[str]] = {
     "4": {"4", "iv", "four", "quatre", "quatrieme", "part4", "part 4"},
     "5": {"5", "v", "five", "cinq", "cinquieme", "part5", "part 5"},
 }
+
+
+def _without(text: str, found: re.Match[str] | None) -> str:
+    return text[:found.start()] + text[found.end():] if found else text
 
 
 def _word_matches(query_word: str, target_words: set[str]) -> bool:
@@ -62,21 +65,24 @@ def compute_relevance(result: SearchResult | Any, query: str, seeders: int | Non
     if not q_norm:
         return float(seeders_val)
 
-    q_year_match = _YEAR_RE.search(query_str)
+    parsed = parse_release(raw_title)
+    rel_norm = normalize_title(parsed.clean_title)
+    rel_words = set(rel_norm.split())
+
+    q_year_match = find_year(query_str)
+    if q_year_match and q_year_match.group(1) in rel_words:
+        q_year_match = None  # a word of the title ("Blade Runner 2049")
     q_year = int(q_year_match.group(1)) if q_year_match else None
     q_episodes = parse_episodes(query_str)
 
     # Strip year and season/episode tokens from query to obtain the target title
-    q_title_str = _SEASON_EP_STRIP_RE.sub("", _YEAR_RE.sub("", query_str))
+    q_title_str = _SEASON_EP_STRIP_RE.sub("", _without(query_str, q_year_match))
     q_title_norm = normalize_title(q_title_str)
     target = q_title_norm if q_title_norm else q_norm
     target_no_art = strip_articles(target)
     target_words = [w for w in target.split() if w]
 
-    parsed = parse_release(raw_title)
-    rel_norm = normalize_title(parsed.clean_title)
     rel_no_art = strip_articles(rel_norm)
-    rel_words = set(rel_norm.split())
 
     raw_norm = normalize_title(raw_title)
     raw_no_art = strip_articles(raw_norm)
@@ -169,7 +175,7 @@ def compute_relevance(result: SearchResult | Any, query: str, seeders: int | Non
 
 
 # Words a release name often drops ("Comte de Monte Cristo" for "Le Comte de Monte-Cristo").
-_OPTIONAL_WORDS = {"le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "the", "a", "an", "of"}
+_OPTIONAL_WORDS = {"le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "the", "a", "an", "of", "and"}
 _QUALITY_WORDS = {"2160p", "1080p", "720p", "480p", "4k", "uhd"}
 
 
@@ -183,18 +189,18 @@ def is_on_topic(raw_title: str, query: str) -> bool:
     """
     if not query.strip():
         return True
-    year_match = _YEAR_RE.search(query)
-    if year_match:
+    raw_norm = normalize_title(raw_title)
+    raw_words = set(raw_norm.split())
+    year_match = find_year(query)
+    if year_match and year_match.group(1) not in raw_words:  # else right year, or a word of the title
         release_year = parse_release(raw_title).year
         if release_year is not None and abs(release_year - int(year_match.group(1))) > 1:
             return False
-    title_str = _SEASON_EP_STRIP_RE.sub("", _YEAR_RE.sub("", query))
+    title_str = _SEASON_EP_STRIP_RE.sub("", _without(query, year_match))
     words = [w for w in normalize_title(title_str).split()
              if w not in _OPTIONAL_WORDS and w not in _QUALITY_WORDS]
     if not words:
         return True
-    raw_norm = normalize_title(raw_title)
-    raw_words = set(raw_norm.split())
     if all(_word_matches(w, raw_words) for w in words):
         return True
     # Glued spelling only for multi-word queries: "dune" alone would match "d'une".

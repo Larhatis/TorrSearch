@@ -1,3 +1,5 @@
+import pytest
+
 from torsearch.parser.release import parse_release
 
 
@@ -128,3 +130,19 @@ def test_french_subtitles_are_not_french_audio():
     for name in ("Show.S01E01.1080p.WEB.SUB.FR-GRP", "Show.S01E01.1080p.WEB.FR.SUBS-GRP",
                  "Show.S01E01.1080p.WEB.ST.FR-GRP"):
         assert parse_release(name).language == "unknown"
+
+
+@pytest.mark.parametrize("name, year, language, banned", [
+    ("Cam.2018.MULTi.1080p.WEB-GRP", 2018, "multi", False),       # the title is not a source
+    ("Movie.2018.CAM.FRENCH-GRP", 2018, "vf", True),
+    ("Movie.CAM.2018.FRENCH.1080p.WEB-GRP", 2018, "vf", True),    # never miss a real one
+    ("The.French.Dispatch.2021.ENGLISH.1080p-GRP", 2021, "vo", False),
+    ("Movie.FRENCH.2019.1080p.WEB-GRP", 2019, "vf", False),       # label before the year
+    ("Movie.2019.MULTi.Remastered.2021.1080p-GRP", 2019, "multi", False),
+    ("Trilogy.2001-2003.MULTi.1080p-GRP", 2001, "multi", False),
+    ("Show.S01E01.2024.MULTi.1080p-GRP", 2024, "multi", False),
+])
+def test_labels_are_read_after_the_title(name, year, language, banned):
+    r = parse_release(name)
+    assert (r.year, r.language, r.is_banned_source) == (year, language, banned)
+    assert r.clean_title in ("Cam", "Movie", "The French Dispatch", "Trilogy", "Show")
