@@ -17,12 +17,15 @@ class FakeTmdb:
     async def search(self, query):
         return list(self._results)
 
-    async def trending(self, media_type="all"):
+    async def search_type(self, media_type, query, page=1):
+        return [m for m in await self.search(query) if m.media_type == media_type]
+
+    async def trending(self, media_type="all", page=1):
         if media_type == "movie" and self._movie_results is not None:
             return list(self._movie_results)
         if media_type in ("tv", "series") and self._tv_results is not None:
             return list(self._tv_results)
-        return list(self._results)
+        return [m for m in self._results if m.media_type == media_type]
 
 
 class FakeJellyfin:

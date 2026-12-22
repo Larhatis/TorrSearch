@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 import time
 from datetime import date
 
@@ -49,6 +50,38 @@ def pick_release_date(payload: dict) -> tuple[str, str] | None:
     return None
 
 
+_MIN_VOTES = 10  # below, an average says nothing
+_AD_PLAN = re.compile(r"( Standard| Basic)? with Ads$", re.IGNORECASE)
+_YOUTUBE_KEY = re.compile(r"[\w-]{6,20}", re.ASCII)
+
+
+def _rating(item: dict) -> dict:
+    votes = int(item.get("vote_count") or 0)
+    return {"votes": votes, "rating": float(item.get("vote_average") or 0) or None if votes >= _MIN_VOTES else None}
+
+
+def pick_trailer(payload: dict) -> str | None:
+    """YouTube address of the best trailer: a trailer rather than a teaser, then French, then official."""
+    videos = [v for v in payload.get("results") or []
+              if v.get("site") == "YouTube" and v.get("type") in ("Trailer", "Teaser")
+              and _YOUTUBE_KEY.fullmatch(v.get("key") or "")]
+    if not videos:
+        return None
+    best = max(videos, key=lambda v: (v["type"] == "Trailer", v.get("iso_639_1") == "fr", bool(v.get("official"))))
+    return f"https://www.youtube.com/watch?v={best['key']}"
+
+
+def pick_platforms(payload: dict) -> list[str]:
+    """Services showing it in France at no extra cost, best known first."""
+    country = (payload.get("results") or {}).get("FR") or {}
+    offers = [o for kind in ("flatrate", "free", "ads") for o in country.get(kind) or [] if o.get("provider_name")]
+    offers.sort(key=lambda o: 999 if o.get("display_priority") is None else o["display_priority"])
+    # "Netflix Standard with Ads" is Netflix.
+    names = list(dict.fromkeys(_AD_PLAN.sub("", o["provider_name"].strip()) for o in offers))
+    # "AB1 Amazon Channel" is one more subscription: shown only when there is nothing else.
+    return ([n for n in names if not n.endswith(" Channel")] or names)[:6]
+
+
 def parse_multi(payload: dict, default_type: str | None = None) -> list[MediaResult]:
     out: list[MediaResult] = []
     for item in payload.get("results", []):
@@ -69,6 +102,7 @@ def parse_multi(payload: dict, default_type: str | None = None) -> list[MediaRes
                 year=date[:4] if date else None,
                 overview=item.get("overview") or "",
                 poster_path=item.get("poster_path"),
+                **_rating(item),
             )
         )
     return out
@@ -121,7 +155,7 @@ class TmdbClient:
             if owns_client:
                 await client.aclose()
 
-    async def trending(self, media_type: str = "all") -> list[MediaResult]:
+    async def trending(self, media_type: str = "all", page: int = 1) -> list[MediaResult]:
         if not self.enabled:
             return []
         owns_client = self._client is None
@@ -130,7 +164,7 @@ class TmdbClient:
         url = f"https://api.themoviedb.org/3/trending/{target}/week"
         try:
             response = await client.get(
-                url, params={"api_key": self._api_key, "language": "fr-FR"}
+                url, params={"api_key": self._api_key, "language": "fr-FR", "page": str(page)}
             )
             response.raise_for_status()
             default_type = "movie" if target == "movie" else ("tv" if target == "tv" else None)
@@ -187,17 +221,22 @@ class TmdbClient:
         return genres
 
     async def discover(self, media_type: str, genre_id: int | None = None,
-                       year: int | None = None) -> list[MediaResult]:
+                       year: int | None = None, page: int = 1) -> list[MediaResult]:
         """Popular titles, optionally filtered by genre and year (French region for movies)."""
         if media_type == "tv":
             return await self._list("/discover/tv", "tv", sort_by="popularity.desc",
-                                    with_genres=genre_id, first_air_date_year=year)
+                                    with_genres=genre_id, first_air_date_year=year, page=page)
         return await self._list("/discover/movie", "movie", sort_by="popularity.desc", region="FR",
-                                with_genres=genre_id, primary_release_year=year)
+                                with_genres=genre_id, primary_release_year=year, page=page)
 
-    async def upcoming(self) -> list[MediaResult]:
+    async def search_type(self, media_type: str, query: str, page: int = 1) -> list[MediaResult]:
+        """Movies or series by title; unlike ``search``, each kind has its own pages."""
+        kind = "tv" if media_type == "tv" else "movie"
+        return await self._list(f"/search/{kind}", kind, query=query, page=page) if query.strip() else []
+
+    async def upcoming(self, page: int = 1) -> list[MediaResult]:
         """Movies coming soon to French theatres."""
-        return await self._list("/movie/upcoming", "movie", region="FR")
+        return await self._list("/movie/upcoming", "movie", region="FR", page=page)
 
     async def recommendations(self, media_type: str, tmdb_id: int) -> list[MediaResult]:
         kind = "tv" if media_type == "tv" else "movie"
@@ -248,13 +287,18 @@ class TmdbClient:
         client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
             response = await client.get(
-                url, params={"api_key": self._api_key, "language": "fr-FR"}
+                url, params={"api_key": self._api_key, "language": "fr-FR",
+                             "append_to_response": "videos,watch/providers",
+                             "include_video_language": "fr,en,null"}
             )
             response.raise_for_status()
             item = response.json()
             title = item.get("title") or item.get("name") or ""
             original_title = item.get("original_title") or item.get("original_name")
             date = item.get("release_date") or item.get("first_air_date") or ""
+            episode = next(iter(item.get("episode_run_time") or []), None)
+            episode = episode or (item.get("last_episode_to_air") or {}).get("runtime")
+            providers = item.get("watch/providers")
             return MediaResult(
                 tmdb_id=tmdb_id,
                 media_type=target,
@@ -263,6 +307,10 @@ class TmdbClient:
                 year=date[:4] if date else None,
                 overview=item.get("overview") or "",
                 poster_path=item.get("poster_path"),
+                runtime=item.get("runtime") or episode or None,
+                trailer_url=pick_trailer(item.get("videos") or {}),
+                platforms=None if providers is None else pick_platforms(providers),
+                **_rating(item),
             )
         except Exception as exc:
             logger.warning("TMDB get_details(%s, %s) failed: %s", media_type, tmdb_id, exc)

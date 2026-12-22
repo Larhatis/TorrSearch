@@ -15,6 +15,9 @@ NOW = datetime(2026, 6, 20, tzinfo=UTC)
 class FakeTmdb:
     enabled = True
 
+    async def search_type(self, media_type, query, page=1):
+        return [m for m in await self.search(query) if m.media_type == media_type]
+
     async def search(self, query):
         return [MediaResult(tmdb_id=693134, media_type="movie", title="Dune", year="2024",
                             poster_path="/a.jpg")]

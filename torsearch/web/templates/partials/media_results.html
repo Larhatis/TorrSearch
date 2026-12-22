@@ -18,49 +18,15 @@
   </button>
 </div>
 
-{% set current_tab = tab or 'all' %}
-{% if not movies and not series and not media %}
-  <p class="text-slate-400">Aucun media trouve{% if query %} pour "{{ query }}"{% endif %}.</p>
+{% for kind, items, more in groups %}
+<div class="mb-8">
+  <div class="mb-3 flex items-center gap-2">
+    <i class="ti {{ 'ti-movie text-sky-400' if kind == 'movie' else 'ti-device-tv text-violet-400' }} text-lg"></i>
+    <h2 class="text-base font-semibold text-slate-100">{{ 'Films' if kind == 'movie' else 'Series' }}{{ ' du moment' if not query }}</h2>
+    <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">{{ items | length }}{{ "+" if more }}</span>
+  </div>
+  {{ card_grid(items, more) }}
+</div>
 {% else %}
-  {% if current_tab == 'all' %}
-    {% if movies %}
-    <div class="mb-8">
-      <div class="mb-3 flex items-center gap-2">
-        <i class="ti ti-movie text-lg text-sky-400"></i>
-        <h2 class="text-base font-semibold text-slate-100">Films {{ 'du moment' if not query else '' }}</h2>
-        <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">{{ movies | length }}</span>
-      </div>
-      {{ card_grid(movies) }}
-    </div>
-    {% endif %}
-
-    {% if series %}
-    <div class="mb-8">
-      <div class="mb-3 flex items-center gap-2">
-        <i class="ti ti-device-tv text-lg text-violet-400"></i>
-        <h2 class="text-base font-semibold text-slate-100">Series {{ 'du moment' if not query else '' }}</h2>
-        <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">{{ series | length }}</span>
-      </div>
-      {{ card_grid(series) }}
-    </div>
-    {% endif %}
-
-    {% if not movies and not series and media %}
-      {{ card_grid(media) }}
-    {% endif %}
-
-  {% elif current_tab == 'movie' %}
-    {% if movies %}
-      {{ card_grid(movies) }}
-    {% else %}
-      <p class="text-slate-400">Aucun film trouve.</p>
-    {% endif %}
-
-  {% elif current_tab in ('tv', 'series') %}
-    {% if series %}
-      {{ card_grid(series) }}
-    {% else %}
-      <p class="text-slate-400">Aucune serie trouvee.</p>
-    {% endif %}
-  {% endif %}
-{% endif %}
+<p class="text-slate-400">Aucun media trouve{% if query %} pour "{{ query }}"{% endif %}.</p>
+{% endfor %}

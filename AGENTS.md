@@ -21,10 +21,16 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.19.0)
+## 2. État actuel (v0.20.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 
+- Chantier 20 — Découvrir enrichi (v0.20.0, spec
+  `docs/superpowers/specs/2026-12-22-chantier20-decouvrir-enrichi-design.md`) : note TMDB sur les
+  cartes (dès 10 votes) ; note, durée, bande-annonce et plateformes françaises (JustWatch, mention
+  obligatoire) dans les trois fiches (`partials/media_facts.html`, `MediaResult`, un seul appel TMDB) ;
+  « Voir plus » (`GET /discover/more`, cartes seules ; `app.js` retire les titres que TMDB répète d'une
+  page à l'autre). Découvrir cherche films et séries séparément (`TmdbClient.search_type`).
 - Chantier 19 — choix des saisons (v0.19.0, spec
   `docs/superpowers/specs/2026-12-22-chantier19-choix-saisons-design.md`) : tous les boutons
   « Suivre » ouvrent `GET /series/{id}/follow` (toute la série, prochains épisodes, certaines
@@ -399,7 +405,7 @@ Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker) :
 - Réglages entièrement dans l'UI, dont un **panneau « État des connexions »**.
 - Durcissement sécurité (chantier 1, voir §7).
 
-Qualité : **1126 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1144 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 

@@ -40,6 +40,12 @@ class MediaResult(BaseModel):
     year: str | None = None
     overview: str = ""
     poster_path: str | None = None
+    rating: float | None = None  # out of 10
+    votes: int = 0
+    # Known by get_details only:
+    runtime: int | None = None  # minutes; of one episode for a series
+    trailer_url: str | None = None
+    platforms: list[str] | None = None  # French subscription or free services; None: TMDB did not say
 
     @computed_field
     @property
@@ -47,6 +53,18 @@ class MediaResult(BaseModel):
         if not self.poster_path:
             return None
         return f"https://image.tmdb.org/t/p/w342{self.poster_path}"
+
+    @property
+    def rating_label(self) -> str | None:
+        return f"{self.rating:.1f}".replace(".", ",") if self.rating else None
+
+    @property
+    def runtime_label(self) -> str | None:
+        if not self.runtime:
+            return None
+        hours, minutes = divmod(self.runtime, 60)
+        label = f"{hours} h {minutes:02d}" if hours else f"{minutes} min"
+        return f"{label} par episode" if self.media_type == "tv" else label
 
 
 class WantedMovie(BaseModel):

@@ -1,7 +1,12 @@
-{% macro card_grid(items) %}
-<div class="grid grid-cols-2 gap-2.5 sm:gap-4 sm:grid-cols-3 md:grid-cols-4">
+{% macro card_grid(items, more=none) %}
+<div data-card-grid class="grid grid-cols-2 gap-2.5 sm:gap-4 sm:grid-cols-3 md:grid-cols-4">
+  {{ cards(items, more) }}
+</div>
+{% endmacro %}
+{# ``more``: address of the next cards, which replace the button. #}
+{% macro cards(items, more=none) %}
   {% for m in items %}
-  <div class="overflow-hidden rounded-lg border border-slate-800 bg-slate-800/40 flex flex-col justify-between">
+  <div data-card="{{ m.media_type }}-{{ m.tmdb_id }}" class="overflow-hidden rounded-lg border border-slate-800 bg-slate-800/40 flex flex-col justify-between">
     <div>
       <div class="relative flex aspect-[2/3] items-center justify-center bg-slate-900 text-slate-600 cursor-pointer group"
            hx-get="/discover/{{ m.media_type }}/{{ m.tmdb_id }}/modal" hx-target="#modal-container" hx-swap="innerHTML"
@@ -20,6 +25,7 @@
         <div class="flex flex-wrap items-center gap-1 sm:gap-1.5">
           <span class="rounded px-1.5 py-0.5 text-[9px] sm:text-[10px] {{ 'bg-sky-500/15 text-sky-300' if m.media_type == 'movie' else 'bg-violet-500/15 text-violet-300' }}">{{ 'Film' if m.media_type == 'movie' else 'Serie' }}</span>
           {% if m.year %}<span class="text-[10px] sm:text-[11px] text-slate-500">{{ m.year }}</span>{% endif %}
+          {% if m.rating_label %}<span class="text-[10px] sm:text-[11px] text-slate-300" title="{{ m.votes }} votes sur TMDB"><i class="ti ti-star text-amber-400"></i> {{ m.rating_label }}</span>{% endif %}
           {% if jf %}<span class="rounded px-1.5 py-0.5 text-[9px] sm:text-[10px] bg-green-500/15 text-green-300">Dans Jellyfin</span>
           {% elif in_lib %}<span class="rounded px-1.5 py-0.5 text-[9px] sm:text-[10px] bg-emerald-500/15 text-emerald-300">En surveillance</span>
           {% elif req %}<span class="rounded px-1.5 py-0.5 text-[9px] sm:text-[10px] bg-amber-500/15 text-amber-300">Demande</span>{% endif %}
@@ -75,5 +81,8 @@
     </div>
   </div>
   {% endfor %}
-</div>
+  {% if more %}
+  <button hx-get="{{ more }}" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="this"
+          class="col-span-full rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:border-emerald-500/60 hover:text-emerald-400 disabled:opacity-60"><i class="ti ti-chevron-down"></i> Voir plus</button>
+  {% endif %}
 {% endmacro %}
