@@ -2,6 +2,7 @@ import re
 
 from fastapi.testclient import TestClient
 
+from torsearch import __version__
 from torsearch.config import Config, IndexerConfig
 from torsearch.models import Category, SearchResult
 from torsearch.search.service import SearchService
@@ -87,4 +88,4 @@ def test_app_js_served_without_session():
 
 def test_base_layout_loads_app_js():
     html = TestClient(create_app(_Ctx([]))).get("/").text
-    assert '<script src="/static/app.js" defer></script>' in html
+    assert f'<script src="/static/app.js?v={__version__}" defer></script>' in html  # reloaded on update

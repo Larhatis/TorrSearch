@@ -11,7 +11,7 @@
 </div>
 {% endmacro %}
 {# Every form below redraws the whole block (htmx inherits these attributes). #}
-<div id="completion-body" class="space-y-6" hx-target="#completion-body" hx-swap="outerHTML">
+<div id="completion-body" class="space-y-6" hx-get="/discover/complete/body" hx-trigger="series-followed from:body" hx-target="#completion-body" hx-swap="outerHTML">
   {% if notice %}<p class="rounded-lg bg-emerald-500/15 px-3 py-2 text-sm text-emerald-300"><i class="ti ti-check"></i> {{ notice }}</p>{% endif %}
   {% if warning %}<p class="rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-300"><i class="ti ti-alert-triangle"></i> {{ warning }}</p>{% endif %}
   {% if error and not running %}<p class="rounded-lg bg-red-500/15 px-3 py-2 text-sm text-red-300"><i class="ti ti-alert-triangle"></i> Derniere analyse impossible : {{ error }}</p>{% endif %}
@@ -94,6 +94,8 @@
               <button class="rounded border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400"><i class="ti ti-puzzle"></i> Tout completer</button>
             </form>
             {% endif %}
+            <button hx-get="/series/{{ g.show.tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML"
+                    class="rounded border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400"><i class="ti ti-list-check"></i> Choisir</button>
             {{ ignore_button("tv:" ~ g.show.tmdb_id) }}
           </div>
         </div>

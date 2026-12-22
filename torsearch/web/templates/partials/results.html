@@ -136,8 +136,7 @@
                   <i class="ti ti-eye"></i> Surveiller la sortie
                 </button>
                 {% else %}
-                <button hx-post="/series/add" hx-target="#media-action-tv-{{ m.tmdb_id }}" hx-swap="outerHTML"
-                        hx-vals='{{ {"tmdb_id": m.tmdb_id, "title": m.title, "original_title": (m.original_title or ""), "year": (m.year or ""), "poster_path": (m.poster_path or "")} | tojson }}'
+                <button hx-get="/series/{{ m.tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML"
                         class="inline-flex items-center gap-1 rounded bg-violet-600/30 border border-violet-500/40 hover:bg-violet-600/50 px-2 py-1 text-[11px] font-medium text-violet-200 transition-colors">
                   <i class="ti ti-bookmark-plus"></i> Suivre la serie
                 </button>

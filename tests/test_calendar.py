@@ -63,6 +63,12 @@ async def test_build_calendar_without_tmdb_is_empty():
     assert await build_calendar(Off(), [_series()], [_movie()], TODAY) == []
 
 
+async def test_left_out_episodes_are_not_in_the_calendar():
+    for skipped in (["S01E02", "S01E03", "S01E04"], ["S01"]):
+        series = _series().model_copy(update={"skipped": skipped})
+        assert await build_calendar(FakeTmdb(), [series], [], TODAY) == []
+
+
 def test_day_label():
     assert day_label(TODAY, TODAY).startswith("Aujourd'hui")
     assert day_label(date(2026, 10, 30), TODAY) == "Demain · Vendredi 30 octobre"

@@ -81,7 +81,7 @@ def _client(tmp_path, jf=None):
 
 def test_series_add_persists(tmp_path):
     client, series = _client(tmp_path)
-    resp = client.post("/series/add", data={"tmdb_id": "1399", "title": "GoT", "year": "2011", "poster_path": "/g.jpg"})
+    resp = client.post("/series/1399/follow", data={"mode": "all"})
     assert resp.status_code == 200
     assert [s.tmdb_id for s in series.list()] == [1399]
 
@@ -106,7 +106,7 @@ def test_series_remove(tmp_path):
 def test_discover_series_card_has_follow_button(tmp_path):
     client, _ = _client(tmp_path)
     html = client.get("/discover/search", params={"q": "got"}).text
-    assert 'hx-post="/series/add"' in html
+    assert 'hx-get="/series/1399/follow"' in html
 
 
 def test_series_detail_modal_shows_seasons_and_episodes(tmp_path):
@@ -236,15 +236,6 @@ def test_series_remove_from_detail_view(tmp_path):
     assert series.get(1399) is None
     assert "Suivre la serie" in resp.text
 
-
-
-def test_series_add_badge_keeps_card_id_and_escapes_message(tmp_path):
-    client, _ = _client(tmp_path)
-    resp = client.post("/series/add", data={"tmdb_id": "1399", "title": "<i>GoT</i>"},
-                       headers={"HX-Target": "media-action-tv-1399"})
-    assert 'id="media-action-tv-1399"' in resp.text
-    assert "En surveillance" in resp.text and "Serie suivie." in resp.text
-    assert "<i>GoT</i>" not in resp.text
 
 
 def test_series_detail_lists_the_refused_releases(tmp_path):

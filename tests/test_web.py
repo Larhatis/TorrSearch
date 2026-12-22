@@ -2,6 +2,7 @@ import re
 
 from fastapi.testclient import TestClient
 
+from torsearch import __version__
 from torsearch.config import Config, IndexerConfig
 from torsearch.models import Category, MediaResult, SearchResult
 from torsearch.search.service import SearchService
@@ -199,7 +200,7 @@ def test_index_has_filter_panel_fields():
 
 def test_index_loads_clear_filter_helper():
     client, _ = _make()
-    assert '<script src="/static/app.js" defer></script>' in client.get("/").text
+    assert f'<script src="/static/app.js?v={__version__}" defer></script>' in client.get("/").text
     assert "function clearFilter" in client.get("/static/app.js").text
 
 

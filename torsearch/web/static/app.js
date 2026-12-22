@@ -109,6 +109,13 @@
     if (event.key === 'Escape') closeModal();
   });
 
+  // Ticking a season chooses "Certaines saisons".
+  document.addEventListener('change', function (event) {
+    var list = event.target.closest && event.target.closest('[data-picks-mode]');
+    var radio = list && list.closest('form').querySelector('[name="mode"][value="' + list.dataset.picksMode + '"]');
+    if (radio) radio.checked = true;
+  });
+
   // Broken poster -> drop the <img> so the placeholder icon shows. Error events don't
   // bubble, hence the capture phase.
   document.addEventListener('error', function (event) {

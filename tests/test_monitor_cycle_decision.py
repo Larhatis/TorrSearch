@@ -269,3 +269,78 @@ async def test_grabbed_movie_absent_everywhere_is_rehunted(tmp_path: Path):
     records = await run_movie_cycle(cfg, lib, search, tx, MonitorHistory(db), jellyfin=FakeJellyfinEmpty(),
                                     blacklist=Blacklist(db))
     assert [r.title for r in records] == ["Avatar.2009.MULTi.1080p.BluRay-X"]
+
+
+async def test_pack_mostly_made_of_left_out_seasons_is_not_taken(tmp_path: Path):
+    class Tmdb:
+        enabled = True
+
+        async def air_dates(self, tv_id):
+            return {f"S{s:02d}E{e:02d}": "2020-01-01" for s in range(1, 6) for e in range(1, 11)}
+
+    def left_out(*seasons):
+        return [k for s in seasons for k in (f"S{s:02d}", *(f"S{s:02d}E{e:02d}" for e in range(1, 11)))]
+
+    async def sent(name, skipped, *titles):
+        db = Database(tmp_path / f"{name}.db")
+        lib = SeriesLibrary(db)
+        lib.add(WantedSeries(tmdb_id=1, title="Lost", added_at=datetime.now(UTC), skipped=skipped))
+        cfg = Config(monitor=MonitorConfig(enabled=True), library=LibraryConfig(qualities=["1080p"]))
+        records = await run_series_cycle(cfg, lib, FakeSearchService({"Lost": [_res(t) for t in titles]}),
+                                         FakeTransmissionWithList([]), MonitorHistory(db), tmdb=Tmdb())
+        return [r.title for r in records]
+
+    whole, one = "Lost.S01-S05.MULTi.1080p.WEB-GRP", "Lost.S05.VOSTFR.1080p.WEB-GRP"
+    assert await sent("a", left_out(1, 2, 3, 4), whole, one) == [one]  # despite its better language
+    assert await sent("b", left_out(1, 2, 3, 4), whole) == []
+    assert await sent("c", [], whole) == [whole]
+    # A few skipped episodes do not rule out the pack of their season.
+    assert await sent("d", left_out(1, 2, 3, 4) + ["S05E01", "S05E02"], one) == [one]
+
+
+def test_left_out_seasons_known_by_their_tag_only():
+    from torsearch.monitor.runner import _mostly_skipped
+
+    aired = {"S15E01", "S16E01", "S16E02"}
+    assert _mostly_skipped("Lost.S15-S16.MULTi.1080p", {"S16"}, {"S15E01"}, aired)
+    assert not _mostly_skipped("Lost.S15.MULTi.1080p", {"S16"}, {"S15E01"}, aired)
+    assert _mostly_skipped("Lost.S16.MULTi.1080p", {"S16"}, set(), set())
+
+
+async def test_saved_search_leaves_out_the_same_episodes_as_the_followed_series(tmp_path: Path):
+    from torsearch.config import SavedSearch
+    from torsearch.monitor.runner import run_cycle
+
+    db = Database(tmp_path / "s.db")
+    lib = SeriesLibrary(db)
+    lib.add(WantedSeries(tmdb_id=1, title="Lost", added_at=datetime.now(UTC), skipped=["S02E01", "S02E02"]))
+    cfg = Config(monitor=MonitorConfig(enabled=True), saved_searches=[
+        SavedSearch(name="Lost", query="Lost", category=Category.TV, mode="auto")])
+    titles = ["Lost.S02.MULTi.1080p.WEB-GRP", "Lost.S01-S05.MULTi.1080p.WEB-GRP", "Lost.S03E01.MULTi.1080p.WEB-GRP"]
+    tx = FakeTransmissionWithList([])
+    await run_cycle(cfg, FakeSearchService({"Lost": [_res(t) for t in titles]}), tx, MonitorHistory(db),
+                    series_library=lib)
+    assert [url for url, _ in tx.added] == [f"magnet:?xt={titles[2]}"]
+
+
+async def test_choice_changed_during_the_cycle_counts(tmp_path: Path):
+    db = Database(tmp_path / "c.db")
+    lib = SeriesLibrary(db)
+    for i, title in ((1, "Lost"), (2, "Dark")):
+        lib.add(WantedSeries(tmdb_id=i, title=title, added_at=datetime.now(UTC)))
+
+    class Search(FakeSearchService):
+        async def search(self, query, category):
+            lib.set_skipped(2, ["S01", "S01E01"])  # chosen while the first series is searched
+            return await super().search(query, category)
+
+    class Tmdb:
+        enabled = True
+
+        async def air_dates(self, tv_id):
+            return {"S01E01": "2020-01-01"}
+
+    cfg = Config(monitor=MonitorConfig(enabled=True), library=LibraryConfig(qualities=["1080p"]))
+    records = await run_series_cycle(cfg, lib, Search({"Dark": [_res("Dark.S01E01.MULTi.1080p")]}),
+                                     FakeTransmissionWithList([]), MonitorHistory(db), tmdb=Tmdb())
+    assert records == []
