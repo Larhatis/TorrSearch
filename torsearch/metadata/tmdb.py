@@ -203,6 +203,42 @@ class TmdbClient:
         kind = "tv" if media_type == "tv" else "movie"
         return await self._list(f"/{kind}/{int(tmdb_id)}/recommendations", kind)
 
+    async def saga_id(self, movie_id: int) -> int | None:
+        """TMDB collection of a movie: 0 when it has none, ``None`` when TMDB cannot answer."""
+        payload = await self._get_json(f"/movie/{int(movie_id)}")
+        if payload is None:
+            return None
+        return int((payload.get("belongs_to_collection") or {}).get("id") or 0)
+
+    async def saga(self, saga_id: int) -> tuple[str, list[MediaResult]] | None:
+        """Name and released movies (oldest first) of a collection; ``None`` when unavailable."""
+        payload = await self._get_json(f"/collection/{int(saga_id)}")
+        if payload is None:
+            return None
+        today = date.today().isoformat()
+        parts = sorted((p for p in payload.get("parts", []) if p.get("release_date") and p["release_date"] <= today),
+                       key=lambda p: p["release_date"])
+        return payload.get("name") or "Saga", parse_multi({"results": parts}, default_type="movie")
+
+    async def _get_json(self, path: str) -> dict | None:
+        """A TMDB object in French; ``{}`` when it no longer exists, ``None`` on failure."""
+        if not self.enabled:
+            return None
+        owns_client = self._client is None
+        client = self._client or httpx.AsyncClient(timeout=self._timeout)
+        try:
+            response = await client.get(f"{_API}{path}", params={"api_key": self._api_key, "language": "fr-FR"})
+            if response.status_code == 404:
+                return {}
+            response.raise_for_status()
+            return response.json()
+        except Exception as exc:  # resilience
+            logger.warning("TMDB %s failed: %s", path, redact(str(exc)))
+            return None
+        finally:
+            if owns_client:
+                await client.aclose()
+
     async def get_details(self, media_type: str, tmdb_id: int) -> MediaResult | None:
         if not self.enabled:
             return None

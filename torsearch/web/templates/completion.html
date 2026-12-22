@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <h1 class="flex items-center gap-2 text-xl font-bold text-white">
+    <i class="ti ti-puzzle text-slate-500"></i> Completer ma bibliotheque
+  </h1>
+  <a href="/discover" class="text-xs text-slate-400 hover:text-emerald-400"><i class="ti ti-arrow-left"></i> Retour a Decouvrir</a>
+</div>
+{% include "partials/completion_body.html" %}
+{% endblock %}

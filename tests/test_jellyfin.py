@@ -421,3 +421,25 @@ async def test_episodes_or_none_tells_unreachable_from_empty():
         respx.get("http://jelly/Shows/x/Episodes").mock(return_value=httpx.Response(
             200, json={"Items": [{"ParentIndexNumber": 1, "IndexNumber": 2}]}))
         assert await c.episodes_or_none("x") == {"S01E02"}
+
+
+async def test_items_or_none_tells_down_from_empty():
+    c = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    with respx.mock:
+        respx.get("http://jelly/Items").mock(return_value=httpx.Response(503))
+        assert await c.items_or_none() is None
+    with respx.mock:
+        respx.get("http://jelly/Items").mock(return_value=httpx.Response(200, json=SAMPLE))
+        items = await c.items_or_none()
+    assert items is not None and [i.name for i in items] == ["Dune", "GoT", "NoProvider"]
+
+
+async def test_double_episode_file_covers_all_its_episodes():
+    c = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    with respx.mock:
+        respx.get("http://jelly/Shows/s1/Episodes").mock(return_value=httpx.Response(200, json={"Items": [
+            {"ParentIndexNumber": 1, "IndexNumber": 1, "IndexNumberEnd": 2},
+            {"ParentIndexNumber": 1, "IndexNumber": 3, "IndexNumberEnd": None},
+            {"ParentIndexNumber": 1, "IndexNumber": 5, "IndexNumberEnd": 1},  # nonsense: itself only
+        ]}))
+        assert await c.episodes_or_none("s1") == {"S01E01", "S01E02", "S01E03", "S01E05"}

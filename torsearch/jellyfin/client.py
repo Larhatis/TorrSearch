@@ -65,6 +65,14 @@ class JellyfinClient:
             logger.warning("Jellyfin get_items() failed: %s", exc)
             return []
 
+    async def items_or_none(self) -> list[JellyfinItem] | None:
+        """Like :meth:`get_items`, but ``None`` when Jellyfin cannot answer."""
+        try:
+            return await self._fetch_items()
+        except Exception as exc:
+            logger.warning("Jellyfin items unavailable: %s", redact(str(exc)))
+            return None
+
     async def _fetch_items(self) -> list[JellyfinItem]:
         """Movies and series of every library; raises when Jellyfin cannot answer."""
         if not self.enabled:
@@ -380,7 +388,9 @@ class JellyfinClient:
                 episode = item.get("IndexNumber")
                 if season is None or episode is None:
                     continue
-                keys.add(f"S{int(season):02d}E{int(episode):02d}")
+                # A double episode is one file: IndexNumber to IndexNumberEnd.
+                last = max(int(episode), int(item.get("IndexNumberEnd") or 0))
+                keys |= {f"S{int(season):02d}E{n:02d}" for n in range(int(episode), last + 1)}
             return keys
         except Exception as exc:  # resilience: never raise
             logger.warning("Jellyfin episodes() failed: %s", exc)

@@ -56,7 +56,8 @@ def movie_signature(movie) -> str:
 
 
 def series_signature(series) -> str:
-    return f"{series.added_at.isoformat()}|{','.join(sorted(series.grabbed))}"
+    signature = f"{series.added_at.isoformat()}|{','.join(sorted(series.grabbed))}"
+    return f"{signature}|{','.join(sorted(series.skipped))}" if series.skipped else signature
 
 
 def saved_signature(saved) -> str:

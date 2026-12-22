@@ -1,0 +1,125 @@
+{% macro ignore_button(key) %}
+<form hx-post="/discover/complete/ignore">
+  <input type="hidden" name="key" value="{{ key }}">
+  <button class="rounded border border-slate-700 px-2.5 py-1.5 text-xs text-slate-400 hover:text-slate-200"><i class="ti ti-eye-off"></i> Ignorer</button>
+</form>
+{% endmacro %}
+{% macro poster(m) %}
+<div class="relative flex aspect-[2/3] items-center justify-center overflow-hidden rounded bg-slate-900 text-slate-600">
+  <i class="ti ti-photo text-2xl"></i>
+  {% if m.poster_url %}<img src="{{ m.poster_url }}" alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy" data-poster>{% endif %}
+</div>
+{% endmacro %}
+{# Every form below redraws the whole block (htmx inherits these attributes). #}
+<div id="completion-body" class="space-y-6" hx-target="#completion-body" hx-swap="outerHTML">
+  {% if notice %}<p class="rounded-lg bg-emerald-500/15 px-3 py-2 text-sm text-emerald-300"><i class="ti ti-check"></i> {{ notice }}</p>{% endif %}
+  {% if warning %}<p class="rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-300"><i class="ti ti-alert-triangle"></i> {{ warning }}</p>{% endif %}
+  {% if error and not running %}<p class="rounded-lg bg-red-500/15 px-3 py-2 text-sm text-red-300"><i class="ti ti-alert-triangle"></i> Derniere analyse impossible : {{ error }}</p>{% endif %}
+  {% if not ready %}
+  <p class="rounded-lg border border-amber-600/40 bg-amber-600/10 px-4 py-3 text-sm">
+    <i class="ti ti-alert-triangle text-amber-400"></i> Cette page compare Jellyfin et TMDB : configure les deux dans <a href="/settings" class="text-amber-300 underline">Reglages</a>.
+  </p>
+  {% else %}
+  {% include "partials/completion_status.html" %}
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-xs text-slate-400">Ce qui manque par rapport a ce que tu as dans Jellyfin.
+      {% if report %}Analyse : {{ report.at | ago }}.{% endif %}
+      {% if report and report.failed %}{{ report.failed }} oeuvre(s) non verifiee(s), TMDB ou Jellyfin n'a pas repondu.{% endif %}</p>
+    <button hx-post="/discover/complete/scan" {% if running %}disabled{% endif %}
+            class="flex items-center gap-1.5 rounded border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-emerald-500/60 disabled:opacity-50"><i class="ti ti-refresh"></i> Analyser</button>
+  </div>
+  {% endif %}
+
+  {% if report %}
+  <section class="rounded-xl border border-slate-700 bg-slate-800/40 p-4 sm:p-5">
+    <div class="mb-3 flex items-center gap-2 border-b border-slate-700/70 pb-3">
+      <i class="ti ti-movie text-slate-500"></i>
+      <h2 class="text-sm font-semibold text-white">Sagas incompletes</h2>
+      <span class="ml-auto text-xs text-slate-500">{{ report.sagas | length }}</span>
+    </div>
+    {% if not report.sagas %}<p class="text-sm text-slate-400">Aucune saga incomplete.</p>{% endif %}
+    <div class="space-y-4">
+      {% for s in report.sagas %}
+      <div class="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <p class="min-w-0 basis-full text-sm font-semibold text-white sm:flex-1 sm:basis-0">{{ s.name }} <span class="font-normal text-slate-500">· {{ s.owned }} / {{ s.total }} dans Jellyfin</span></p>
+          {% if s.missing | length > 1 %}
+          <form hx-post="/discover/complete/saga/{{ s.id }}/watch" hx-confirm="Surveiller les {{ s.missing | length }} films manquants de « {{ s.name }} » ?">
+            <button class="rounded bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-emerald-400"><i class="ti ti-eye"></i> Surveiller les {{ s.missing | length }}</button>
+          </form>
+          {% endif %}
+          {{ ignore_button("saga:" ~ s.id) }}
+        </div>
+        <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
+          {% for m in s.missing %}
+          <form hx-post="/discover/complete/saga/{{ s.id }}/watch" class="flex min-w-0 flex-col">
+            <input type="hidden" name="movie" value="{{ m.tmdb_id }}">
+            {{ poster(m) }}
+            <p class="mt-1 flex-1 text-xs text-slate-200">{{ m.title }}{% if m.year %} <span class="text-slate-500">{{ m.year }}</span>{% endif %}</p>
+            <button class="mt-1.5 rounded border border-slate-700 px-1 py-1.5 text-[11px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400">Surveiller</button>
+          </form>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="rounded-xl border border-slate-700 bg-slate-800/40 p-4 sm:p-5">
+    <div class="mb-3 flex items-center gap-2 border-b border-slate-700/70 pb-3">
+      <i class="ti ti-device-tv text-slate-500"></i>
+      <h2 class="text-sm font-semibold text-white">Series incompletes</h2>
+      <span class="ml-auto text-xs text-slate-500">{{ report.series | length }}</span>
+    </div>
+    <p class="mb-3 text-xs text-slate-400">Les series deja suivies n'y sont pas : la surveillance s'en occupe.</p>
+    {% if not report.series %}<p class="text-sm text-slate-400">Aucune serie incomplete.</p>{% endif %}
+    <div class="space-y-3">
+      {% for g in report.series %}
+      <div class="flex gap-3 rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+        <div class="w-14 shrink-0 sm:w-16">{{ poster(g.show) }}</div>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-white">{{ g.show.title }}{% if g.show.year %} <span class="font-normal text-slate-500">{{ g.show.year }}</span>{% endif %}</p>
+          {% if g.following %}<p class="mt-1 text-xs text-slate-300">La suite : {{ describe(g.following) }}</p>{% endif %}
+          {% if g.holes %}<p class="mt-1 text-xs text-slate-400">Manque avant : {{ describe(g.holes) }}</p>{% endif %}
+          <div class="mt-2.5 flex flex-wrap gap-2">
+            {% if g.following %}
+            <form hx-post="/discover/complete/series/{{ g.show.tmdb_id }}/watch">
+              <input type="hidden" name="mode" value="next">
+              <button class="rounded bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-emerald-400"><i class="ti ti-player-track-next"></i> Suivre la suite</button>
+            </form>
+            {% endif %}
+            {% if g.holes %}
+            <form hx-post="/discover/complete/series/{{ g.show.tmdb_id }}/watch">
+              <input type="hidden" name="mode" value="all">
+              <button class="rounded border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400"><i class="ti ti-puzzle"></i> Tout completer</button>
+            </form>
+            {% endif %}
+            {{ ignore_button("tv:" ~ g.show.tmdb_id) }}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if report.renumbered %}
+    <p class="mt-4 text-xs text-slate-500">Impossibles a comparer (numerotation differente de TMDB, ou dossier sans identifiant), a verifier toi-meme : {{ report.renumbered | join(", ") }}.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if ignored %}
+  <details class="text-sm">
+    <summary class="cursor-pointer text-xs text-slate-400 hover:text-slate-200">Ignores ({{ ignored | length }})</summary>
+    <ul class="mt-2 space-y-1.5">
+      {% for key, name in ignored.items() %}
+      <li>
+        <form hx-post="/discover/complete/restore" class="flex items-center gap-3 text-xs text-slate-300">
+          <input type="hidden" name="key" value="{{ key }}">
+          <span class="min-w-0">{{ name }}</span>
+          <button class="shrink-0 text-slate-400 underline hover:text-emerald-400">Remettre</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>

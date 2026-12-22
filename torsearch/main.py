@@ -10,6 +10,7 @@ from torsearch.claude.oauth import TorrSearchOAuthProvider
 from torsearch.context import AppContext
 from torsearch.db.database import Database
 from torsearch.library.blacklist import Blacklist
+from torsearch.library.completion import LibraryCompletion
 from torsearch.library.movies import MovieLibrary
 from torsearch.library.series import SeriesLibrary
 from torsearch.monitor.grabs import GrabRegistry
@@ -97,6 +98,7 @@ def build_app(
         library=library, series_library=series_library, users=users,
         requests_store=requests_store, blacklist=blacklist, db=db, log_handler=log_handler, grabs=grabs,
         public_url=public_url, claude_provider=claude_provider, verdicts=verdicts,
+        completion=LibraryCompletion(db.collection("completion"), db.collection("movie_sagas")),
     )
 
 

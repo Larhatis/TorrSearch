@@ -1,0 +1,9 @@
+{% if running %}
+<p hx-get="/discover/complete/status" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"
+   class="flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-300">
+  <span class="h-2 w-2 shrink-0 rounded-full bg-emerald-400 animate-pulse"></span>
+  Analyse de ta bibliotheque en cours. La premiere peut prendre quelques minutes.
+</p>
+{% elif polled %}
+<p hx-get="/discover/complete/body" hx-trigger="load" hx-target="#completion-body" hx-swap="outerHTML"></p>
+{% endif %}
