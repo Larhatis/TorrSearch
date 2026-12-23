@@ -32,7 +32,7 @@ comptes, notifications, panneau d'état, connecteur Claude (éteint par défaut)
 et surtout *pourquoi* (souvent un incident de production). Y chercher le nom du module avant de le
 modifier ; y ajouter une entrée à chaque version, pas ici.
 
-Qualité : **1189 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1191 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 

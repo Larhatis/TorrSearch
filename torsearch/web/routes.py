@@ -4,7 +4,7 @@ import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -15,6 +15,7 @@ from torsearch.models import Category, SearchResult
 from torsearch.search.filters import VALID_DIRECTIONS, VALID_SORTS, ResultFilters, apply
 from torsearch.search.relevance import is_on_topic
 from torsearch.search.result_cache import ResultCache
+from torsearch.users.store import Role
 from torsearch.web.auth import (
     AuthMiddleware,
     AuthSettings,
@@ -52,6 +53,8 @@ async def healthz():
 
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request, q: str = "", cat: str = "all"):
+    if effective_role(request) == Role.GUEST.value:  # the phone icon always opens "/"
+        return RedirectResponse("/discover", status_code=303)
     ctx: AppContext = request.app.state.ctx
     return templates.TemplateResponse(
         request,

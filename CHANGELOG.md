@@ -7,6 +7,7 @@ Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6
     les trois pages complètes : TorrSearch s'ajoute à l'écran d'accueil et s'ouvre en plein écran.
     L'onglet du navigateur a aussi son icône. Tout est sous `/static/`, donc lisible sans session :
     le téléphone charge le manifeste sans cookie.
+  - `/` renvoie un invité vers Découvrir : l'icône ouvre toujours l'accueil, où il ne peut pas chercher.
   - Pas de service worker : l'app ne sert à rien hors ligne, et un cache montrerait d'anciennes pages.
 - v0.20.2 — nettoyage et vitesse, sans changement de comportement :
   - `monitor/runner.py` : un seul chemin d'envoi (`_Sender`) pour films, séries et recherches libres,

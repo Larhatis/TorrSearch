@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from torsearch.main import build_app
+from torsearch.users.store import Role
 
 TEMPLATES = Path("torsearch/web/templates")
 
@@ -15,11 +16,10 @@ TEMPLATES = Path("torsearch/web/templates")
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     """Auth on and nobody signed in: the phone fetches the manifest and icons without a session."""
-    monkeypatch.setenv("TORSEARCH_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("TORSEARCH_SECRET_KEY", "test-only")
     monkeypatch.setenv("TORSEARCH_USERNAME", "admin")
     monkeypatch.setenv("TORSEARCH_PASSWORD", "pw")
-    return TestClient(build_app(), follow_redirects=False)
+    return TestClient(build_app(db_path=str(tmp_path / "t.db")), follow_redirects=False)
 
 
 def _png_size(data: bytes) -> str:
@@ -56,3 +56,18 @@ def test_every_full_page_has_the_icon():
     assert len(pages) >= 3
     for page in pages:
         assert 'include "partials/app_icon.html"' in page.read_text(encoding="utf-8"), page.name
+
+
+def test_icon_opens_discover_for_a_guest(client):
+    """The icon always opens "/", where a guest cannot search."""
+    users = client.app.state.users
+    users.add("invite", "pw-invite", Role.GUEST)
+    client.post("/login", data={"username": "invite", "password": "pw-invite"})
+    resp = client.get("/")
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/discover"
+
+
+def test_icon_opens_search_for_the_admin(client):
+    client.post("/login", data={"username": "admin", "password": "pw"})
+    assert client.get("/").status_code == 200
