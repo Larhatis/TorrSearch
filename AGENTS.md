@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.20.2)
+## 2. État actuel (v0.21.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -32,7 +32,7 @@ comptes, notifications, panneau d'état, connecteur Claude (éteint par défaut)
 et surtout *pourquoi* (souvent un incident de production). Y chercher le nom du module avant de le
 modifier ; y ajouter une entrée à chaque version, pas ici.
 
-Qualité : **1186 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1191 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -191,7 +191,8 @@ Chantiers terminés : voir CHANGELOG.md.
 - Pages détail film et série avec synopsis, statut Jellyfin et recherche 1-clic : terminé en v0.3.7.
 - Interface tactile entièrement responsive mobile (Bottom bar, cartes adaptatives, menus tactiles) : terminé en v0.3.8.
 - Réglages en onglets : terminé en v0.4.0.
-- Prochaines étapes : menu simplifié, favicon local.
+- Icône sur l'écran d'accueil du téléphone et favicon : terminé en v0.21.0.
+- Prochaine étape : menu simplifié.
 
 **Petits chantiers** : restauration d'une sauvegarde depuis l'UI ; notification personnelle
 du demandeur (canal par utilisateur) ; retrait de l'ancienne copie après un upgrade/PROPER
