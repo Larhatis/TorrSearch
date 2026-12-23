@@ -759,7 +759,10 @@ async def run_series_cycle(config, series_library, search_service, transmission,
             if orig_q != queries[0]:
                 queries.append(orig_q)
 
-        previous = _series_previous(series, records)
+        # Left out by the user (deleted once watched, say): never replaced by a better copy either.
+        left_out = set(series.skipped)
+        previous = {ep: grab for ep, grab in _series_previous(series, records).items()
+                    if missing_from({ep}, left_out)}
         # A French copy already in Transmission (added outside TorrSearch) ends the VF hunt.
         french_eps = _transmission_series_episodes(torrents, series.title, series.original_title, series.year,
                                                    french_only=True)

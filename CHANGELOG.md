@@ -2,6 +2,14 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- Chantier 21 — ménage des films et séries vus (v0.22.0, spec
+  `docs/superpowers/specs/2026-12-23-chantier21-menage-vus-design.md`) : la page Ménage liste ce qui a été
+  vu dans Jellyfin (`JellyfinClient.watched`, tous les comptes), avec qui l'a vu et qui ne l'a pas fini.
+  - `library/watched.py` : une saison compte si une même personne a tout vu ; le torrent est retrouvé par
+    chemin ; un torrent « intégrale » ou « trilogie » entièrement vu fait une seule ligne.
+  - Avant de supprimer, le film quitte la surveillance et les épisodes passent dans `skipped`, sinon la
+    surveillance les retéléchargerait. Un épisode écarté n'est plus remplacé (VF, PROPER).
+  - Liste chargée après la page : lire la bibliothèque prend plusieurs secondes à Jellyfin.
 - v0.21.0 — icône d'application sur le téléphone :
   - `static/icons/` (icônes tirées du logo, `app.webmanifest`) et `partials/app_icon.html`, inclus dans
     les trois pages complètes : TorrSearch s'ajoute à l'écran d'accueil et s'ouvre en plein écran.
