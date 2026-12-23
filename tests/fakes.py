@@ -83,6 +83,11 @@ class JellyfinBase:
     async def series_list(self):
         return None
 
+    async def watched(self):
+        from torsearch.jellyfin.client import WatchReport
+
+        return WatchReport(files=[])
+
     async def library_folders(self):
         return []
 

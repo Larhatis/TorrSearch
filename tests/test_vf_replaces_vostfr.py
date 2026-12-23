@@ -210,3 +210,13 @@ async def test_french_copy_without_year_or_dead_does_not_end_the_movie_hunt(tmp_
         search = Search([_res("Digger.2026.MULTi.1080p.WEB-GRP")])
         await run_movie_cycle(_cfg(), lib, search, tx, MonitorHistory(db), schedule=SearchSchedule())
         assert search.calls >= 1  # no year, or a copy that never started: keep looking
+
+
+async def test_left_out_episode_is_never_replaced(tmp_path):
+    """Deleted from the cleanup page after being watched: its French version must not bring it back."""
+    lib, history = _series(tmp_path, "Severance.S01E01.VOSTFR.1080p.WEB-GRP")
+    lib.set_skipped(1, ["S01E01"])
+    search = Search([_res("Severance.S01E01.MULTi.1080p.WEB-GRP", Category.TV)])
+    records = await run_series_cycle(_cfg(), lib, search, FakeTransmission(), history, tmdb=FakeTmdb(),
+                                     schedule=SearchSchedule())
+    assert records == [] and search.calls == 0

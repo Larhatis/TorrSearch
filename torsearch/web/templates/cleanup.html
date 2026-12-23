@@ -6,5 +6,9 @@
   </h1>
   <a href="/downloads" class="text-xs text-slate-400 hover:text-emerald-400"><i class="ti ti-arrow-left"></i> Retour a l'activite</a>
 </div>
+<div id="cleanup-watched" hx-get="/downloads/cleanup/watched" hx-trigger="load" hx-swap="outerHTML"
+     class="mb-6 rounded-xl border border-slate-700 bg-slate-800/40 p-4 sm:p-5 text-sm text-slate-400">
+  <i class="ti ti-loader-2 animate-spin"></i> Lecture de ce qui a ete vu dans Jellyfin (quelques secondes)...
+</div>
 {% include "partials/cleanup_body.html" %}
 {% endblock %}

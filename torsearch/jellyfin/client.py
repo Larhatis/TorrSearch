@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -36,6 +37,50 @@ class JellyfinSeries:
     year: int | None
     path: str
     episodes: int  # 0 when unknown
+
+
+@dataclass(frozen=True)
+class LibraryFile:
+    """A movie or an episode present on disk."""
+    id: str
+    kind: str  # "movie" | "episode"
+    name: str  # an episode carries its series' name, year and TMDB id
+    paths: tuple[str, ...]  # one per version
+    size: int = 0
+    year: int | None = None
+    tmdb_id: str = ""
+    series_id: str = ""
+    season: int | None = None
+    episode: int | None = None
+    episode_end: int | None = None  # a double episode is one file
+
+
+@dataclass(frozen=True)
+class WatchReport:
+    """What every Jellyfin account has watched, keyed by account name then item id."""
+    files: list[LibraryFile]
+    played: dict[str, dict[str, str]] = field(default_factory=dict)  # item id -> last played (ISO, or "")
+    started: dict[str, set[str]] = field(default_factory=dict)  # stopped in the middle
+
+
+def _parse_files(items: list[dict]) -> list[LibraryFile]:
+    shows = {it.get("Id"): it for it in items if it.get("Type") == "Series"}
+    files: list[LibraryFile] = []
+    for it in items:
+        kind = {"Movie": "movie", "Episode": "episode"}.get(it.get("Type", ""))
+        if kind is None or it.get("LocationType") == "Virtual":
+            continue
+        sources = it.get("MediaSources") or []
+        paths = {p for p in [it.get("Path"), *(s.get("Path") for s in sources)] if p}
+        work = shows.get(it.get("SeriesId"), {}) if kind == "episode" else it
+        files.append(LibraryFile(
+            id=it["Id"], kind=kind, name=(it.get("SeriesName") if kind == "episode" else it.get("Name")) or "?",
+            paths=tuple(sorted(paths)), size=sum(int(s.get("Size") or 0) for s in sources),
+            year=work.get("ProductionYear"), tmdb_id=str((work.get("ProviderIds") or {}).get("Tmdb") or ""),
+            series_id=it.get("SeriesId") or "", season=it.get("ParentIndexNumber"),
+            episode=it.get("IndexNumber"), episode_end=it.get("IndexNumberEnd"),
+        ))
+    return files
 
 
 def _parse_items(payload: dict) -> list[JellyfinItem]:
@@ -364,6 +409,43 @@ class JellyfinClient:
         except Exception as exc:  # resilience: never raise
             logger.warning("Jellyfin episodes() failed: %s", exc)
             return None
+
+    async def watched(self) -> WatchReport:
+        """Every movie and episode on disk, and what each account saw or stopped in the middle.
+
+        Raises when anything is missing: files get deleted on the strength of this answer.
+        """
+        reader = await self._counting_user()
+        if reader is None:
+            raise RuntimeError("no account sees every library")
+        response = await self._client.get(f"{self._url}/Users", headers=self._auth())
+        response.raise_for_status()
+        accounts = [(str(u["Id"]), str(u.get("Name") or "?")) for u in response.json()]
+        slots = asyncio.Semaphore(4)  # two calls per account: spare the server
+
+        async def items(user_id: str, kinds: str, **params: str) -> list[dict]:
+            async with slots:
+                answer = await self._client.get(
+                    f"{self._url}/Users/{user_id}/Items",
+                    params={"Recursive": "true", "IncludeItemTypes": kinds, "EnableImages": "false",
+                            "Limit": "100000", **params},
+                    headers=self._auth(), timeout=60.0,  # the whole library takes several seconds
+                )
+                answer.raise_for_status()
+                return answer.json()["Items"]
+
+        library, *seen = await asyncio.gather(
+            items(reader, "Movie,Series,Episode", Fields="Path,MediaSources,ProviderIds"),
+            *(items(user_id, "Movie,Episode", Filters=state)
+              for user_id, _name in accounts for state in ("IsPlayed", "IsResumable")),
+        )
+        names = [name for _id, name in accounts]
+        return WatchReport(
+            files=_parse_files(library),
+            played={name: {it["Id"]: (it.get("UserData") or {}).get("LastPlayedDate") or "" for it in rows}
+                    for name, rows in zip(names, seen[::2], strict=True)},
+            started={name: {it["Id"] for it in rows} for name, rows in zip(names, seen[1::2], strict=True)},
+        )
 
     async def library_folders(self) -> list[tuple[str, str | None, list[str]]]:
         """Libraries as ``(name, collection type, folder paths seen by Jellyfin)``."""
