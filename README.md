@@ -66,6 +66,12 @@ Torznab + clé API).
 > `transmission` par l'adresse de ton instance, et retire le service `transmission` du
 > `docker-compose.yml` si tu n'en veux pas.
 
+### Sur ton téléphone
+
+Ouvre TorrSearch dans le navigateur, puis **Partager → Sur l'écran d'accueil** (iPhone, Safari) ou
+**menu ⋮ → Ajouter à l'écran d'accueil** (Android, Chrome). L'app s'ouvre alors en plein écran ;
+sur Android, il faut une adresse en `https://`, sinon c'est un simple raccourci.
+
 ## Configuration
 
 Tout se règle dans l'interface ; quelques options passent par l'environnement (voir

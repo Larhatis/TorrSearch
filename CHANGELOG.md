@@ -2,6 +2,12 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- v0.21.0 — icône d'application sur le téléphone :
+  - `static/icons/` (icônes tirées du logo, `app.webmanifest`) et `partials/app_icon.html`, inclus dans
+    les trois pages complètes : TorrSearch s'ajoute à l'écran d'accueil et s'ouvre en plein écran.
+    L'onglet du navigateur a aussi son icône. Tout est sous `/static/`, donc lisible sans session :
+    le téléphone charge le manifeste sans cookie.
+  - Pas de service worker : l'app ne sert à rien hors ligne, et un cache montrerait d'anciennes pages.
 - v0.20.2 — nettoyage et vitesse, sans changement de comportement :
   - `monitor/runner.py` : un seul chemin d'envoi (`_Sender`) pour films, séries et recherches libres,
     au lieu de trois copies. `send` inscrit et journalise ; l'appelant marque l'œuvre, puis `announce`.
