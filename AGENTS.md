@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.23.0)
+## 2. État actuel (v0.23.1)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -32,7 +32,7 @@ comptes, notifications, panneau d'état, connecteur Claude (éteint par défaut)
 et surtout *pourquoi* (souvent un incident de production). Y chercher le nom du module avant de le
 modifier ; y ajouter une entrée à chaque version, pas ici.
 
-Qualité : **1250 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1253 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 

@@ -1,3 +1,5 @@
+import asyncio
+
 from fakes import CtxBase, JellyfinBase, SearchBase, TmdbBase, TransmissionBase
 
 from torsearch.config import Config, MonitorConfig, SavedSearch
@@ -469,6 +471,68 @@ async def test_refresh_noop_when_jellyfin_none():
     tr = FakeTransmissionList([_Torrent(1, 100.0)])
     seen = await run_jellyfin_refresh(tr, None, set())
     assert seen == set()
+
+
+async def _until(condition) -> None:
+    for _ in range(100):
+        if condition():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("condition never met")
+
+
+def _completion_runner(monkeypatch, transmission, jellyfin):
+    """A started-ready runner whose completion check runs fast and whose cycle does nothing."""
+    monkeypatch.setattr("torsearch.monitor.runner.COMPLETION_CHECK_SECONDS", 0.01)
+
+    class Ctx(CtxBase):
+        config = Config(monitor=MonitorConfig(enabled=True, interval_minutes=60))
+
+    ctx = Ctx()
+    ctx.transmission, ctx.jellyfin = transmission, jellyfin
+    runner = MonitorRunner(ctx, history=None)
+
+    async def fake_run_once(force=False):
+        return []
+
+    runner.run_once = fake_run_once  # type: ignore[method-assign]
+    return runner
+
+
+async def test_finished_download_is_scanned_without_waiting_for_a_cycle(monkeypatch):
+    tr, jf = FakeTransmissionList([_Torrent(1, 100.0), _Torrent(2, 42.0)]), FakeJellyfin()
+    runner = _completion_runner(monkeypatch, tr, jf)
+    await runner.start()
+    try:
+        await _until(lambda: jf.refresh_calls == 1)
+        await asyncio.sleep(0.05)
+        assert jf.refresh_calls == 1  # nothing new: no other scan
+        tr._torrents = [_Torrent(1, 100.0), _Torrent(2, 100.0)]
+        await _until(lambda: jf.refresh_calls == 2)
+    finally:
+        await runner.stop()
+
+
+async def test_completion_check_survives_an_unexpected_error(monkeypatch):
+    jf = FakeJellyfin()
+    runner = _completion_runner(monkeypatch, FakeTransmissionList([None]), jf)  # breaks t.percent
+    await runner.start()
+    try:
+        await asyncio.sleep(0.05)
+        runner._ctx.transmission._torrents = [_Torrent(1, 100.0)]
+        await _until(lambda: jf.refresh_calls == 1)
+    finally:
+        await runner.stop()
+
+
+async def test_stop_ends_the_completion_check(monkeypatch):
+    tr, jf = FakeTransmissionList([]), FakeJellyfin()
+    runner = _completion_runner(monkeypatch, tr, jf)
+    await runner.start()
+    await runner.stop()
+    tr._torrents = [_Torrent(1, 100.0)]
+    await asyncio.sleep(0.05)
+    assert jf.refresh_calls == 0
 
 
 # --- Feature 2: targeted missing-episode series cycle ---

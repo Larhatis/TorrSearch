@@ -2,6 +2,10 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- v0.23.1 — scan Jellyfin dans la minute qui suit la fin d'un téléchargement :
+  - Il était lancé à la fin d'un cycle de surveillance, donc jusqu'à 30 min plus tard (l'intervalle réglé).
+    `MonitorRunner._completion_loop` regarde Transmission toutes les 60 s, à part du cycle, qui peut
+    durer plusieurs minutes. Le cycle ne lance plus de scan, sinon il y en aurait deux.
 - Chantier 22 — choisir la qualité au moment de suivre (v0.23.0, spec
   `docs/superpowers/specs/2026-12-25-chantier22-choix-qualite-design.md`) : « Surveiller » un film et
   « Suivre » une série ouvrent une fenêtre qui interroge les trackers et montre une ligne par qualité
