@@ -83,6 +83,9 @@ class MetadataConfig(BaseModel):
     tmdb_api_key: str = ""
 
 
+QUALITIES = ("2160p", "1080p", "720p", "480p")  # best first
+
+
 class LibraryConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -97,6 +100,13 @@ class LibraryConfig(BaseModel):
     accept_vostfr: bool = True
     # Words (or short phrases) that reject a release, e.g. "stv", "hc sub".
     exclude_words: list[str] = Field(default_factory=list)
+
+    def for_quality(self, quality: str | None) -> LibraryConfig:
+        """The profile of a work whose quality was chosen: that one only, and no upgrade (the
+        copies we already have, in whatever quality, are not fetched again)."""
+        if not quality:
+            return self
+        return self.model_copy(update={"qualities": [quality], "upgrades": False})
 
     @property
     def max_movie_size(self) -> int | None:

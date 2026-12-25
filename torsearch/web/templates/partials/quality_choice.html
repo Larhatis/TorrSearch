@@ -1,0 +1,21 @@
+{# Quality of the "follow" windows. The lines come later: asking the trackers takes seconds. #}
+<fieldset class="space-y-2">
+  <legend class="mb-2 text-sm font-semibold text-slate-200">Qualite d'image</legend>
+  <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-800 bg-slate-800/40 p-3 hover:border-slate-600">
+    <input type="radio" name="choice" value=""{% if not selected_quality %} checked{% endif %} class="mt-1 shrink-0">
+    <span class="min-w-0"><span class="block text-sm font-semibold text-slate-100">Laisser l'app choisir</span>
+      <span class="block text-xs text-slate-400">Reglage general : {{ general_qualities | join(", ") or "toutes les qualites" }}.</span></span>
+  </label>
+  {% for q in kept_qualities %}
+  <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-800 bg-slate-800/40 p-3 hover:border-slate-600">
+    <input type="radio" name="choice" value="{{ q }}"{% if q == selected_quality %} checked{% endif %} class="mt-1 shrink-0">
+    <span class="min-w-0"><span class="block text-sm font-semibold text-slate-100">{{ 'Garder ' if q == current_quality }}{{ q | quality_label }}</span>
+      <span class="block text-xs text-slate-400">{{ 'Le choix actuel.' if q == current_quality else 'Ton choix.' }}</span></span>
+  </label>
+  {% endfor %}
+  {# hx-disabled-elt: the form's "find button" would be inherited, find none here and break htmx. #}
+  <div hx-get="{{ availability_url }}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="this"
+       class="flex items-center gap-2 rounded-lg border border-dashed border-slate-700 p-3 text-xs text-slate-400" role="status">
+    <i class="ti ti-loader-2 animate-spin"></i> Recherche sur tes trackers...
+  </div>
+</fieldset>

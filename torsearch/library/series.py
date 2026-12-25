@@ -26,6 +26,11 @@ class SeriesLibrary:
     def remove(self, tmdb_id: int) -> None:
         self._c.delete(str(tmdb_id))
 
+    def set_quality(self, tmdb_id: int, quality: str | None) -> None:
+        series = self.get(tmdb_id)
+        if series is not None:
+            self._c.upsert(str(tmdb_id), series.model_copy(update={"quality": quality}).model_dump(mode="json"))
+
     def mark_grabbed(self, tmdb_id: int, keys: list[str]) -> None:  # type: ignore[valid-type]  # `list` method shadows builtin
         data = self._c.get(str(tmdb_id))
         if data is None:

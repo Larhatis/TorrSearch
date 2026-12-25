@@ -48,13 +48,6 @@ def _client(tmp_path, monitor_on=False):
     return TestClient(create_app(FakeCtx(monitor_on), library=lib, series_library=series)), lib
 
 
-def test_library_add_persists(tmp_path):
-    client, lib = _client(tmp_path)
-    resp = client.post("/library/add", data={"tmdb_id": "693134", "title": "Dune", "year": "2024", "poster_path": "/a.jpg"})
-    assert resp.status_code == 200
-    assert [m.tmdb_id for m in lib.list()] == [693134]
-
-
 def test_library_page_lists_movies_with_status(tmp_path):
     client, lib = _client(tmp_path)
     lib.add(WantedMovie(tmdb_id=1, title="Dune", year="2024", added_at=NOW))
@@ -83,7 +76,7 @@ def test_library_marks_owned_movie(tmp_path):
 def test_discover_movie_card_has_add_button(tmp_path):
     client, _ = _client(tmp_path)
     html = client.get("/discover/search", params={"q": "dune"}).text
-    assert 'hx-post="/library/add"' in html
+    assert 'hx-get="/movies/693134/follow"' in html
 
 
 def test_nav_marks_surveillance_active(tmp_path):
@@ -101,12 +94,3 @@ def test_update_library_profile(tmp_path):
     assert resp.status_code == 200
     assert ctx.config.library.qualities == ["1080p"]
     assert ctx.config.library.min_seeders == 5
-
-
-def test_library_add_badge_escapes_title_and_target(tmp_path):
-    client, _ = _client(tmp_path)
-    resp = client.post("/library/add", data={"tmdb_id": "1", "title": "<b>Dune</b>"},
-                       headers={"HX-Target": 'x" data-evil="1'})
-    assert "<b>Dune</b>" not in resp.text and "&lt;b&gt;Dune&lt;/b&gt;" in resp.text
-    assert 'data-evil="1"' not in resp.text
-    assert "En surveillance" in resp.text

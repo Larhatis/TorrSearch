@@ -48,6 +48,7 @@ from torsearch.search.decision import (
 )
 from torsearch.search.filters import ResultFilters, apply, detect_quality
 from torsearch.search.matcher import match_media_title, matches_query, normalize_title
+from torsearch.search.service import search_all, title_queries
 
 logger = logging.getLogger(__name__)
 
@@ -152,28 +153,6 @@ def rss_less_trackers(search_service, feed: list[SearchResult] | None) -> frozen
     )
 
 
-async def _search_all(search_service, queries: list[str], category: Category,
-                      only: frozenset[str] | None = None) -> list[SearchResult]:
-    """Run each query (e.g. French + original title) and merge the results."""
-    all_results: list[SearchResult] = []
-    seen_keys: set[str] = set()
-    for q in queries:
-        try:
-            if only is None:
-                res = await search_service.search(q, category)
-            else:
-                res = await search_service.search(q, category, only=only)
-        except Exception as exc:
-            logger.warning("Search '%s' failed: %s", q, exc)
-            continue
-        for r in res:
-            key = r.infohash or r.download_url
-            if key not in seen_keys:
-                seen_keys.add(key)
-                all_results.append(r)
-    return all_results
-
-
 def select_new(results, filters, seen):
     seen_lower = {k.lower() for k in seen}
     for result in apply(results, filters):
@@ -273,7 +252,7 @@ async def run_cycle(
             # Tracker categories are unreliable (custom ids): the query words decide.
             results = [r for r in feed or [] if matches_query(r.title, saved.query)]
             if fallback:
-                results += await _search_all(search_service, [saved.query], saved.category, only=fallback)
+                results += await search_all(search_service, [saved.query], saved.category, only=fallback)
             if not results:
                 continue
         filters = ResultFilters(
@@ -494,14 +473,17 @@ async def run_movie_cycle(config, library, search_service, transmission, history
     if not config.monitor.enabled or library is None:
         return []
     sender = _Sender(config, transmission, history, notifier, grabs, budget or DiskBudget(transmission, config))
-    profile = config.library
     owned_map = await _jellyfin_owned(jellyfin)
     if owned_map is None:
         logger.warning("Jellyfin injoignable : films deja envoyes non relances a ce cycle")
     now = datetime.now(UTC)
     window = timedelta(hours=config.monitor.regrab_hours)
     list_once = _once(lambda: _list_torrents_or_none(transmission))
-    for movie in library.list():
+    for listed in library.list():
+        movie = library.get(listed.tmdb_id)  # a cycle is long: sent or changed by hand since
+        if movie is None:
+            continue
+        profile = config.library.for_quality(movie.quality)
         needs = _movie_needs_grab(movie, jellyfin, owned_map, now, window)
         if needs and movie.status == "grabbed":
             # Absent from Jellyfin is not proof of failure: a big download can outlast the
@@ -540,23 +522,21 @@ async def run_movie_cycle(config, library, search_service, transmission, history
             # Re-hunt after timeout means the previous grab failed; blacklist it.
             blacklist.add(None, movie.grabbed_title, reason="failed_download")
 
-        queries = [f"{movie.title} {movie.year or ''}".strip()]
-        if movie.original_title and movie.original_title.strip():
-            orig_q = f"{movie.original_title} {movie.year or ''}".strip()
-            if orig_q != queries[0]:
-                queries.append(orig_q)
+        queries = title_queries(movie.title, movie.original_title, movie.year)
 
         key, sig = f"movie:{movie.tmdb_id}", movie_signature(movie)
         searched = _targeted_due(schedule, key, movie_interval(movie, now), now, feed, force, sig)
         if searched:
             logger.info("Recherche ciblee : film %s", queries[0])
-            all_results = await _search_all(search_service, queries, Category.MOVIES)
+            all_results = await search_all(search_service, queries, Category.MOVIES)
             _mark_searched(schedule, key, now, sig, search_service)
         else:
             all_results = [r for r in feed or [] if not parse_episodes(r.title)]
             if fallback and (needs or profile.upgrades):  # the French hunt keeps to its daily search
-                all_results += await _search_all(search_service, queries, Category.MOVIES, only=fallback)
+                all_results += await search_all(search_service, queries, Category.MOVIES, only=fallback)
 
+        if needs and library.get(movie.tmdb_id) != movie:
+            continue  # sent, or given another quality, by hand during the search
         if needs:
             if verdicts is not None:
                 verdicts.unblock(key)  # handled again: an old postponement no longer holds
@@ -712,7 +692,6 @@ async def run_series_cycle(config, series_library, search_service, transmission,
     if not config.monitor.enabled or series_library is None:
         return []
     sender = _Sender(config, transmission, history, notifier, grabs, budget or DiskBudget(transmission, config))
-    profile = config.library
     # Fetched once per cycle (not once per series): Jellyfin ownership map + grab log.
     owned_map = await _jellyfin_owned(jellyfin)
     if owned_map is None:
@@ -735,6 +714,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         series = series_library.get(listed.tmdb_id)  # a cycle is long: the choice may have changed
         if series is None:
             continue
+        profile = config.library.for_quality(series.quality)
         have = await _series_have(
             series, jellyfin, owned_map, records, now, window, torrents=torrents,
         )
@@ -753,11 +733,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         remaining = (aired - have) if aired else None
         complete = remaining is not None and not remaining
 
-        queries = [series.title.strip()]
-        if series.original_title and series.original_title.strip():
-            orig_q = series.original_title.strip()
-            if orig_q != queries[0]:
-                queries.append(orig_q)
+        queries = title_queries(series.title, series.original_title)
 
         # Left out by the user (deleted once watched, say): never replaced by a better copy either.
         left_out = set(series.skipped)
@@ -777,13 +753,17 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         searched = hunting and _targeted_due(schedule, key, interval, now, feed, force, sig)
         if searched:
             logger.info("Recherche ciblee : serie %s", series.title)
-            all_results = await _search_all(search_service, queries, Category.TV)
+            all_results = await search_all(search_service, queries, Category.TV)
             _mark_searched(schedule, key, now, sig, search_service)
         else:
             # Complete series only watch the feed (PROPER/REPACK, upgrades).
             all_results = [r for r in feed or [] if parse_episodes(r.title)]
             if fallback and not complete:  # the French hunt keeps to its daily search
-                all_results += await _search_all(search_service, queries, Category.TV, only=fallback)
+                all_results += await search_all(search_service, queries, Category.TV, only=fallback)
+
+        current = series_library.get(series.tmdb_id)
+        if current is None or (current.quality, current.skipped) != (series.quality, series.skipped):
+            continue  # the choice changed during the search: the next cycle applies the new one
 
         if series.skipped:
             all_results = [r for r in all_results

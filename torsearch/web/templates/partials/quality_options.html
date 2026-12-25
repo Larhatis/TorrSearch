@@ -1,0 +1,31 @@
+<div class="space-y-2">
+  {% if note %}<p class="rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-300"><i class="ti ti-alert-triangle"></i> {{ note }} Tu peux quand meme choisir.</p>{% endif %}
+  {% for o in options %}
+  {% set rid = ids.get(o.quality) %}
+  <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-800 bg-slate-800/40 p-3 hover:border-slate-600">
+    <input type="radio" name="choice" value="{{ o.quality }}{% if rid %}:{{ rid }}{% endif %}" class="mt-1 shrink-0">
+    <span class="min-w-0 flex-1">
+      <span class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <span class="text-sm font-semibold text-slate-100">{{ o.label }}</span>
+        {% if o.release %}
+        <span class="text-xs font-medium text-emerald-300">{{ o.language | upper }}</span>
+        {% if aired is not none %}
+        <span class="text-xs text-slate-300">{{ o.episodes }}/{{ aired }} episodes</span>
+        <span class="text-xs text-slate-400">{{ "%.1f" | format(o.size / 1e9) }} Go/episode</span>
+        {% else %}
+        <span class="text-xs text-slate-300">{{ "%.1f" | format(o.size / 1e9) }} Go</span>
+        <span class="text-xs text-slate-400">{{ o.release.seeders }} seeders</span>
+        {% endif %}
+        {% endif %}
+      </span>
+      {% if o.release and aired is none %}
+      <span class="block truncate font-mono text-[11px] text-slate-500" title="{{ o.release.title }}">{{ o.release.title }}</span>
+      {% elif o.too_large %}
+      <span class="block text-xs text-amber-300">Trop lourde (limite {{ "%g" | format(max_gb) }} Go{% if aired is not none %} par episode{% endif %}) : une version plus legere sera attendue.</span>
+      {% elif not o.release and not note %}
+      <span class="block text-xs text-slate-500">pas encore disponible, sera attendue</span>
+      {% endif %}
+    </span>
+  </label>
+  {% endfor %}
+</div>

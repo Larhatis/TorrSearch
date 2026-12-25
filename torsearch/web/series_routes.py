@@ -6,8 +6,11 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from torsearch.library.following import skipped_for
-from torsearch.models import WantedSeries
+from torsearch.models import Category, WantedSeries
+from torsearch.search.availability import series_options
+from torsearch.search.service import search_all, title_queries
 from torsearch.web.authz import require_member
+from torsearch.web.quality import choice_context, quality_lines, split_choice, unknown_lines
 from torsearch.web.templating import templates
 from torsearch.web.watching import start_watching
 
@@ -160,6 +163,7 @@ async def _build_series_detail_data(request: Request, tmdb_id: int) -> dict:
             "overview": overview,
             "in_library": series is not None,
             "grabbed": series.grabbed if series else [],
+            "quality": series.quality if series else None,
         },
         "seasons": enriched_seasons,
         "total_series_episodes": total_series_episodes,
@@ -204,8 +208,9 @@ async def _ensure_series_in_library(request: Request, tmdb_id: int) -> WantedSer
 
 
 async def _follow_window(request: Request, tmdb_id: int, error: str = "", mode: str = "",
-                         chosen: list[int] | None = None):
-    """The window where one chooses what to follow. ``chosen``: the seasons ticked in a refused form."""
+                         chosen: list[int] | None = None, choice: str | None = None):
+    """The window where one chooses what to follow. ``chosen``, ``choice``: the seasons and
+    quality of a refused form."""
     try:
         data = await _build_series_detail_data(request, tmdb_id)
     except HTTPException:
@@ -216,8 +221,10 @@ async def _follow_window(request: Request, tmdb_id: int, error: str = "", mode: 
     seasons = [s | {"picked": s["season_number"] in chosen} for s in data["seasons"]]
     return templates.TemplateResponse(request, "partials/follow_modal.html", {
         "tmdb_id": tmdb_id, "title": data["series"]["title"], "seasons": seasons, "followed": followed, "error": error,
-        # Never preselected for a followed series: "upcoming" would drop an episode aired since.
-        "mode": mode or ("" if followed else "all"),
+        # Never "upcoming" for a followed series: it would drop an episode aired since.
+        "mode": mode or ("keep" if followed else "all"),
+        **choice_context(request, f"/series/{tmdb_id}/availability", data["series"]["quality"],
+                         data["series"]["quality"] if choice is None else choice),
     })
 
 
@@ -226,32 +233,58 @@ async def series_follow_window(request: Request, tmdb_id: int):
     return await _follow_window(request, tmdb_id)
 
 
+@series_router.get("/series/{tmdb_id}/availability", response_class=HTMLResponse,
+                   dependencies=[Depends(require_member)])
+async def series_availability(request: Request, tmdb_id: int):
+    """What the trackers have of the whole series, one line per quality (loaded once the window is open)."""
+    state = request.app.state
+    work = state.series_library.get(tmdb_id) or await state.ctx.tmdb.get_details("tv", tmdb_id)
+    if work is None:
+        return unknown_lines(request)
+    aired = set(await state.ctx.tmdb.air_dates(tmdb_id))
+    results = await search_all(state.ctx.search_service, title_queries(work.title, work.original_title), Category.TV)
+    profile = state.ctx.config.library
+    options = series_options(results, work.title, work.original_title, work.year, aired, profile, state.blacklist)
+    return quality_lines(request, options, bool(results), profile.max_episode_gb, aired=len(aired))
+
+
 @series_router.post("/series/{tmdb_id}/follow", response_class=HTMLResponse, dependencies=[Depends(require_member)])
-async def series_follow(request: Request, tmdb_id: int, mode: str = Form(""), season: list[int] = Form(default=[])):
+async def series_follow(request: Request, tmdb_id: int, mode: str = Form(""), season: list[int] = Form(default=[]),
+                        choice: str = Form("")):
     """Follow a series, or change what is followed of it."""
     tmdb, library = request.app.state.ctx.tmdb, request.app.state.series_library
+    try:
+        quality, _ = split_choice(choice)
+    except ValueError as exc:
+        return await _follow_window(request, tmdb_id, str(exc), mode, season)
     if mode == "seasons" and not season:
-        return await _follow_window(request, tmdb_id, "Choisis au moins une saison.", mode, season)
-    seasons = await tmdb.seasons(tmdb_id) if mode != "all" else []
-    skipped = skipped_for(mode, seasons, season, date.today())
-    if skipped is None:
-        return await _follow_window(request, tmdb_id, _TMDB_SILENT, mode, season)
+        return await _follow_window(request, tmdb_id, "Choisis au moins une saison.", mode, season, choice)
     series = library.get(tmdb_id)
+    if mode == "keep" and series is not None:
+        skipped: list[str] | None = series.skipped
+    else:
+        seasons = await tmdb.seasons(tmdb_id) if mode != "all" else []
+        skipped = skipped_for(mode, seasons, season, date.today())
+        series = library.get(tmdb_id)
+    if skipped is None:
+        return await _follow_window(request, tmdb_id, _TMDB_SILENT, mode, season, choice)
     if series is not None:
         library.set_skipped(tmdb_id, skipped)
+        library.set_quality(tmdb_id, quality)
         message = f"« {series.title} » : choix enregistre."
     else:
         show = await tmdb.get_details("tv", tmdb_id)
         if show is None:
-            return await _follow_window(request, tmdb_id, _TMDB_SILENT, mode, season)
+            return await _follow_window(request, tmdb_id, _TMDB_SILENT, mode, season, choice)
         library.add(WantedSeries(
             tmdb_id=tmdb_id, title=show.title, original_title=show.original_title, year=show.year,
-            poster_path=show.poster_path, added_at=datetime.now(UTC), skipped=skipped,
+            poster_path=show.poster_path, added_at=datetime.now(UTC), skipped=skipped, quality=quality,
         ))
         message = f"« {show.title} » : serie suivie."
     start_watching(request)
     # Closes the window (empty answer); the page behind redraws itself on the event.
-    return templates.TemplateResponse(request, "partials/followed.html", {"tmdb_id": tmdb_id, "message": message},
+    return templates.TemplateResponse(request, "partials/followed.html",
+                                      {"media_type": "tv", "tmdb_id": tmdb_id, "message": message},
                                       headers={"HX-Trigger": "series-followed"})
 
 

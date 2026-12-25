@@ -53,6 +53,14 @@ class SearchService:
             self._outages.since(ix.name) is not None for ix in active
         )
 
+    def unreachable(self) -> bool:
+        """Whether no active tracker can answer: each one is paused or failed its last request."""
+        return all(
+            (self._throttles is not None and ix.name in self._throttles and self._throttles[ix.name].is_blocked())
+            or (self._outages is not None and self._outages.since(ix.name) is not None)
+            for ix in self._indexers if ix.enabled
+        )
+
     async def search(self, query: str, category: Category = Category.ALL,
                      only: frozenset[str] | None = None) -> list[SearchResult]:
         deduped = await self._gather(query, category, only)
@@ -126,3 +134,35 @@ class SearchService:
             if existing is None or r.seeders > existing.seeders:
                 best[key] = r
         return list(best.values())
+
+
+def title_queries(title: str, original_title: str | None, year: str | None = None) -> list[str]:
+    """What to search for a work: its French title, then the original one when it differs."""
+    queries = [f"{title.strip()} {year or ''}".strip()]
+    if original_title and original_title.strip():
+        original = f"{original_title.strip()} {year or ''}".strip()
+        if original != queries[0]:
+            queries.append(original)
+    return queries
+
+
+async def search_all(search_service, queries: list[str], category: Category,
+                      only: frozenset[str] | None = None) -> list[SearchResult]:
+    """Run each query (e.g. French + original title) and merge the results."""
+    all_results: list[SearchResult] = []
+    seen_keys: set[str] = set()
+    for q in queries:
+        try:
+            if only is None:
+                res = await search_service.search(q, category)
+            else:
+                res = await search_service.search(q, category, only=only)
+        except Exception as exc:
+            logger.warning("Search '%s' failed: %s", q, exc)
+            continue
+        for r in res:
+            key = r.infohash or r.download_url
+            if key not in seen_keys:
+                seen_keys.add(key)
+                all_results.append(r)
+    return all_results

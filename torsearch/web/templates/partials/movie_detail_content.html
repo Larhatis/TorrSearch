@@ -1,3 +1,4 @@
+<div id="movie-detail-view" hx-get="/movies/{{ movie.tmdb_id }}" hx-trigger="movie-followed from:body" hx-target="this" hx-swap="outerHTML">
 <div class="flex flex-col sm:flex-row gap-4 sm:gap-6">
   <div class="w-32 sm:w-48 mx-auto sm:mx-0 shrink-0">
     <div class="relative aspect-[2/3] w-full rounded-lg bg-slate-800 overflow-hidden shadow-lg">
@@ -19,6 +20,7 @@
         <span class="rounded px-2 py-0.5 text-xs bg-emerald-500/15 text-emerald-300 font-medium">En surveillance</span>
         {% endif %}
       {% endif %}
+      {% if movie.quality %}<span class="rounded px-2 py-0.5 text-xs bg-slate-700/60 text-slate-200 font-medium">Qualite : {{ movie.quality | quality_label }}</span>{% endif %}
       {% if owned_jf %}<span class="rounded bg-green-500/15 px-2 py-0.5 text-xs text-green-300 font-medium">Dans Jellyfin</span>{% endif %}
     </div>
     <h1 class="text-xl sm:text-2xl font-bold text-slate-100 truncate" title="{{ movie.title }}">{{ movie.title }}</h1>
@@ -58,17 +60,15 @@
         </button>
       </form>
       {% elif not movie.in_library %}
-      <form hx-post="/library/add" hx-target="#detail-add-btn" hx-swap="outerHTML">
-        <input type="hidden" name="tmdb_id" value="{{ movie.tmdb_id }}">
-        <input type="hidden" name="title" value="{{ movie.title }}">
-        <input type="hidden" name="original_title" value="{{ movie.original_title or '' }}">
-        <input type="hidden" name="year" value="{{ movie.year or '' }}">
-        <input type="hidden" name="poster_path" value="{{ movie.poster_path or '' }}">
-        <button id="detail-add-btn" type="submit"
-                class="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-600/20 hover:bg-sky-600/30 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors">
-          <i class="ti ti-eye"></i> Surveiller la sortie
-        </button>
-      </form>
+      <button id="detail-add-btn" hx-get="/movies/{{ movie.tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML"
+              class="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-600/20 hover:bg-sky-600/30 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors">
+        <i class="ti ti-eye"></i> Surveiller la sortie
+      </button>
+      {% else %}
+      <button hx-get="/movies/{{ movie.tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML"
+              class="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-600/20 hover:bg-sky-600/30 px-3.5 py-2 text-xs font-semibold text-sky-300 transition-colors">
+        <i class="ti ti-adjustments"></i> Choisir la qualite
+      </button>
       {% endif %}
     </div>
   </div>
@@ -121,4 +121,5 @@
       <i class="ti ti-download text-slate-400 group-hover:text-emerald-400 text-base"></i>
     </a>
   </div>
+</div>
 </div>

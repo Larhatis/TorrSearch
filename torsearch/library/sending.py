@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from torsearch.library.episodes import build_tv_download_dir
 from torsearch.library.linking import plan_manual_grab, record_manual_grab
 from torsearch.library.series_folder import choose_series_folder, find_release_folder, remember_folder
-from torsearch.models import Category
+from torsearch.models import Category, WantedMovie
 from torsearch.monitor.diskspace import format_bytes, free_bytes
 from torsearch.monitor.grabs import MANUAL, added_hash
 from torsearch.redact import redact
@@ -22,18 +22,19 @@ class SendOutcome:
 
 
 async def send_release(state, download_url: str, title: str, category: Category,
-                       fallback_hash: str | None = None) -> SendOutcome:
+                       fallback_hash: str | None = None, movie: WantedMovie | None = None) -> SendOutcome:
     """Send a release chosen by a person (web UI or Claude) to Transmission.
 
     Files it like the surveillance would (movie folder or ``Series/Season XX``), records it
     as manual in the grab registry (never purged automatically) and marks it in the
     surveillance when it belongs to a watched work. ``state`` is the app state (or any object
     with ``ctx``, ``library``, ``series_library``, ``history`` and ``grabs``).
+    ``movie``: the watched movie it was picked for, when known (otherwise guessed from the title).
     """
     ctx = state.ctx
     library = getattr(state, "library", None)
     series_library = getattr(state, "series_library", None)
-    grab = plan_manual_grab(title, category, ctx.config.paths, library, series_library)
+    grab = plan_manual_grab(title, category, ctx.config.paths, library, series_library, movie)
     choice = None
     if grab.series is not None:
         # A followed show goes where it already lives (see library/series_folder.py).

@@ -1,0 +1,14 @@
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm" data-modal-backdrop>
+  <div class="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6 shadow-2xl">
+    <button data-modal-close class="absolute right-3 top-3 text-slate-400 hover:text-white" aria-label="Fermer"><i class="ti ti-x text-xl"></i></button>
+    <h2 class="pr-8 text-lg font-bold text-white">{{ title or "Surveiller le film" }}{% if year %} <span class="font-normal text-slate-400">({{ year }})</span>{% endif %}</h2>
+    {% if error %}<p class="mt-3 rounded-lg bg-red-500/15 px-3 py-2 text-sm text-red-300"><i class="ti ti-alert-triangle"></i> {{ error }}</p>{% endif %}
+    {% if availability_url %}
+    <p class="mt-1 text-sm text-slate-400">Une version disponible part tout de suite dans Transmission.</p>
+    <form hx-post="/movies/{{ tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML" hx-disabled-elt="find button" class="mt-4 space-y-2">
+      {% include "partials/quality_choice.html" %}
+      <button class="mt-2 w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-emerald-400 disabled:opacity-60">{{ "Enregistrer ce choix" if followed else "Suivre" }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

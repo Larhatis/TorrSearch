@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.22.0)
+## 2. État actuel (v0.23.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -32,7 +32,7 @@ comptes, notifications, panneau d'état, connecteur Claude (éteint par défaut)
 et surtout *pourquoi* (souvent un incident de production). Y chercher le nom du module avant de le
 modifier ; y ajouter une entrée à chaque version, pas ici.
 
-Qualité : **1213 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1250 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -75,6 +75,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `monitor/stalled.py` | Purge des torrents morts envoyés par la surveillance (règles + disjoncteur). |
 | `monitor/diskspace.py` | Espace libre des disques (via Transmission) : garde-fou avant envoi, panneau, alerte. |
 | `monitor/verdicts.py` | Dernier passage par œuvre (`SearchVerdicts`, collection `search_verdicts`) : résultats, raisons de refus, report. |
+| `search/availability.py` | Ce que les trackers proposent pour une œuvre, une ligne par qualité (fenêtres « Suivre », avec `web/quality.py`). |
 | `claude/` | Connecteur MCP pour Claude : outils (`server.py`), fiches de release (`cards.py`), OAuth (`oauth.py`), plafonds (`limits.py`). |
 | `library/sending.py` | `send_release` : envoi d'une release choisie par une personne (interface ou Claude). |
 | `library/completion.py` | Ce qui manque à Jellyfin : films d'une saga, épisodes d'une série non suivie. |
@@ -176,6 +177,9 @@ partiel renvoyé et injecté par HTMX. La surveillance tourne dans la même bouc
   ignore tout autre nom (un `requirements.lock` n'était jamais mis à jour). Dependabot monte
   chaque `==` sans résoudre l'ensemble : une montée qui exige une autre version d'un paquet
   transitif fait échouer `pip install` en CI — régénérer alors avec `--upgrade-package`.
+
+- **htmx : attributs hérités**. Un élément `hx-get` placé dans un formulaire reprend son `hx-disabled-elt` ;
+  « find button » n'y trouve rien et htmx n'envoie aucune requête. Remettre `hx-disabled-elt="this"`.
 
 - **SDK `mcp` 2.x** : `FastMCP` s'appelle `MCPServer` (`mcp.server.mcpserver`). Son app
   Starlette (routes OAuth + `/mcp`) est montée sur `/` **après** toutes les routes FastAPI et

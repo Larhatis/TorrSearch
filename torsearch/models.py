@@ -77,6 +77,7 @@ class WantedMovie(BaseModel):
     added_at: datetime
     grabbed_at: datetime | None = None
     grabbed_title: str | None = None
+    quality: str | None = None  # chosen for this movie; None = the general profile
 
     @computed_field
     @property
@@ -97,6 +98,7 @@ class WantedSeries(BaseModel):
     # Episodes the user chose not to fetch: always out of the hunt, unlike ``grabbed``, which the
     # surveillance corrects itself (deleted from Jellyfin, purged torrent).
     skipped: list[str] = Field(default_factory=list)
+    quality: str | None = None  # chosen for this series; None = the general profile
     folder: str | None = None  # Transmission path of the series folder, chosen once (library/series_folder.py)
 
     @computed_field
