@@ -6,7 +6,7 @@
     {% if title %}
     <p class="mt-1 text-sm text-slate-400">Que veux-tu telecharger ? Ce que tu as deja n'est pas repris.</p>
     <form hx-post="/series/{{ tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML" hx-disabled-elt="find button" class="mt-4 space-y-2">
-      {% for value, label, help in [
+      {% for value, label, help in ([("keep", "Garder les saisons actuelles", "Pour ne changer que la qualite.")] if followed else []) + [
         ("all", "Toute la serie", "Toutes les saisons, puis les nouveaux episodes."),
         ("upcoming", "Seulement les prochains episodes", "Rien de ce qui est deja sorti."),
         ("seasons", "Certaines saisons", "Les saisons annoncees plus tard seront suivies aussi."),
@@ -28,6 +28,7 @@
         {% endfor %}
       </div>
       {% endif %}
+      <div class="pt-2">{% include "partials/quality_choice.html" %}</div>
       <button class="mt-2 w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-emerald-400 disabled:opacity-60">{{ "Enregistrer ce choix" if followed else "Suivre" }}</button>
     </form>
     {% endif %}

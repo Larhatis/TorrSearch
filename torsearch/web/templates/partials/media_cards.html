@@ -54,8 +54,7 @@
       <div id="media-action-{{ m.media_type }}-{{ m.tmdb_id }}">
         {% if not in_lib %}
         {% if m.media_type == 'movie' %}
-        <button hx-post="/library/add" hx-target="#media-action-{{ m.media_type }}-{{ m.tmdb_id }}" hx-swap="outerHTML"
-                hx-vals='{{ {"tmdb_id": m.tmdb_id, "title": m.title, "original_title": (m.original_title or ""), "year": (m.year or ""), "poster_path": (m.poster_path or "")} | tojson }}'
+        <button hx-get="/movies/{{ m.tmdb_id }}/follow" hx-target="#modal-container" hx-swap="innerHTML"
                 class="mt-1.5 flex w-full items-center justify-center gap-1 rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400 transition-colors">
           <i class="ti ti-eye"></i> Surveiller la sortie
         </button>

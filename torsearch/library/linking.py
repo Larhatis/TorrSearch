@@ -27,11 +27,13 @@ class ManualGrab:
         return self.series.title if self.series is not None else None
 
 
-def plan_manual_grab(title: str, category: Category, paths, library=None, series_library=None) -> ManualGrab:
+def plan_manual_grab(title: str, category: Category, paths, library=None, series_library=None,
+                     movie: WantedMovie | None = None) -> ManualGrab:
     """Route a manual download like the monitor would: series/season folders for episodes,
-    ``Title (Year) [tmdbid-N]`` for movies, linked to the watched item when one matches."""
+    ``Title (Year) [tmdbid-N]`` for movies, linked to the watched item when one matches.
+    ``movie``: the watched movie the release was picked for, when known."""
     rel = parse_release(title)
-    if (rel.episodes or category == Category.TV) and rel.clean_title:
+    if movie is None and (rel.episodes or category == Category.TV) and rel.clean_title:
         series = None
         if rel.episodes:  # nothing to mark for a release without SxxEyy (integrale...)
             series = next(
@@ -46,8 +48,7 @@ def plan_manual_grab(title: str, category: Category, paths, library=None, series
         )
         return ManualGrab(title, rel, download_dir, series=series)
 
-    movie = None
-    if title and not rel.is_banned_source and rel.year:
+    if movie is None and title and not rel.is_banned_source and rel.year:
         # Both years required: without them a remake (The Thing 1982 / 2011) would match.
         movie = next(
             (m for m in (library.list() if library is not None else [])

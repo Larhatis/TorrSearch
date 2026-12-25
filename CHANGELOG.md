@@ -2,6 +2,17 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- Chantier 22 — choisir la qualité au moment de suivre (v0.23.0, spec
+  `docs/superpowers/specs/2026-12-25-chantier22-choix-qualite-design.md`) : « Surveiller » un film et
+  « Suivre » une série ouvrent une fenêtre qui interroge les trackers et montre une ligne par qualité
+  (`search/availability.py`). Un film disponible part aussitôt ; sinon il est attendu dans cette qualité.
+  - `WantedMovie.quality` / `WantedSeries.quality` (`None` = réglage général) : l'œuvre est jugée avec
+    `LibraryConfig.for_quality`, une seule qualité et sans upgrade, sinon passer une série de 4K à 1080p
+    retéléchargerait les épisodes récents.
+  - Le film choisi est marqué obtenu **avant** l'envoi, et la surveillance relit chaque film avant et après
+    sa recherche : un cycle en cours l'aurait envoyé une seconde fois.
+  - `/library/add` est remplacé par `/movies/{id}/follow`. `search_all` et `title_queries` sont dans
+    `search/service.py`, communs à la surveillance et à la fenêtre.
 - Chantier 21 — ménage des films et séries vus (v0.22.0, spec
   `docs/superpowers/specs/2026-12-23-chantier21-menage-vus-design.md`) : la page Ménage liste ce qui a été
   vu dans Jellyfin (`JellyfinClient.watched`, tous les comptes), avec qui l'a vu et qui ne l'a pas fini.

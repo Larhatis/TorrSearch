@@ -30,6 +30,11 @@ class MovieLibrary:
     def remove(self, tmdb_id: int) -> None:
         self._c.delete(str(tmdb_id))
 
+    def set_quality(self, tmdb_id: int, quality: str | None) -> None:
+        movie = self.get(tmdb_id)
+        if movie is not None:
+            self._c.upsert(str(tmdb_id), movie.model_copy(update={"quality": quality}).model_dump(mode="json"))
+
     def mark_grabbed(self, tmdb_id: int, grabbed_title: str, at: datetime) -> None:
         data = self._c.get(str(tmdb_id))
         if data is None:

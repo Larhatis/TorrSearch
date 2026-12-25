@@ -97,7 +97,10 @@ def test_guest_blocked_from_admin_and_member_routes(tmp_path):
     assert client.post("/download", data={"download_url": "magnet:?x"}).status_code == 403
     assert client.get("/surveillance").status_code == 403
     assert client.get("/library").status_code == 403
-    assert client.post("/library/add", data={"tmdb_id": "1", "title": "X"}).status_code == 403
+    for kind in ("movies", "series"):
+        assert client.get(f"/{kind}/1/follow").status_code == 403
+        assert client.get(f"/{kind}/1/availability").status_code == 403
+        assert client.post(f"/{kind}/1/follow", data={"mode": "all"}).status_code == 403
     # Watching a work starts automatic downloads: guests go through requests, never this.
     assert client.post("/discover/library/add",
                        data={"media_type": "movie", "tmdb_id": "1", "title": "X"}).status_code in (403, 404, 405)

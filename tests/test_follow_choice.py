@@ -114,7 +114,8 @@ def test_follow_adds_the_series_with_its_choice(tmp_path):
 def test_new_choice_replaces_the_previous_one(tmp_path):
     client, series, _ = _client(tmp_path, skipped=["S01", "S01E01"], grabbed=["S02E01"])
     html = client.get("/series/7/follow").text
-    assert "checked" not in html.split('name="season"')[0]  # no choice made for the user
+    modes = html.split('name="season"')[0]
+    assert 'value="keep" checked' in modes and modes.count("checked") == 1  # saving at once changes nothing
     assert [("checked" in part.split(">")[0]) for part in html.split('name="season"')[1:]] == [False, True, True]
     client.post("/series/7/follow", data={"mode": "all"})
     assert series.get(7).skipped == [] and series.get(7).grabbed == ["S02E01"]

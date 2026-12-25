@@ -19,6 +19,9 @@ class SearchBase:
     def all_down(self):
         return False
 
+    def unreachable(self):
+        return False
+
     async def search(self, query, category=None, only=None):
         return []
 

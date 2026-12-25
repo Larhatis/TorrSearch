@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi.templating import Jinja2Templates
 
 from torsearch import __version__
+from torsearch.search.availability import quality_label
 from torsearch.search.filters import detect_quality
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -52,5 +53,6 @@ def ago(when: datetime, now: datetime | None = None) -> str:
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR), context_processors=[_auth_context, _monitor_context])
 templates.env.filters["ago"] = ago
+templates.env.filters["quality_label"] = quality_label
 templates.env.globals["detect_quality"] = detect_quality
 templates.env.globals["app_version"] = __version__

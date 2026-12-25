@@ -53,12 +53,15 @@ class SearchSchedule:
 
 
 def movie_signature(movie) -> str:
-    return f"{movie.added_at.isoformat()}|{movie.status}|{movie.grabbed_title or ''}"
+    signature = f"{movie.added_at.isoformat()}|{movie.status}|{movie.grabbed_title or ''}"
+    return f"{signature}|q={movie.quality}" if movie.quality else signature
 
 
 def series_signature(series) -> str:
     signature = f"{series.added_at.isoformat()}|{','.join(sorted(series.grabbed))}"
-    return f"{signature}|{','.join(sorted(series.skipped))}" if series.skipped else signature
+    if series.skipped:
+        signature += f"|{','.join(sorted(series.skipped))}"
+    return f"{signature}|q={series.quality}" if series.quality else signature
 
 
 def saved_signature(saved) -> str:
