@@ -1,7 +1,7 @@
 """TMDB keeps some shows (anime mostly) in one season where trackers count two."""
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 
 import httpx
 import respx

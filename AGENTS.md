@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.23.2)
+## 2. État actuel (v0.24.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -180,6 +180,10 @@ partiel renvoyé et injecté par HTMX. La surveillance tourne dans la même bouc
 
 - **htmx : attributs hérités**. Un élément `hx-get` placé dans un formulaire reprend son `hx-disabled-elt` ;
   « find button » n'y trouve rien et htmx n'envoie aucune requête. Remettre `hx-disabled-elt="this"`.
+
+- **Saisons TMDB** : `TmdbClient.seasons` peut découper une saison unique (animés) comme le font les
+  trackers. Les codes d'épisode de l'app ne sont donc pas toujours ceux de TMDB : ne pas appeler l'API
+  TMDB des saisons ailleurs, et passer par `moved_episodes` pour lire des fichiers numérotés comme TMDB.
 
 - **SDK `mcp` 2.x** : `FastMCP` s'appelle `MCPServer` (`mcp.server.mcpserver`). Son app
   Starlette (routes OAuth + `/mcp`) est montée sur `/` **après** toutes les routes FastAPI et
