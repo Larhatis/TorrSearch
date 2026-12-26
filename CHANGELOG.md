@@ -2,6 +2,14 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- Chantier 25 — menu simplifié (v0.26.0, spec
+  `docs/superpowers/specs/2026-12-27-chantier25-menu-simplifie-design.md`) : l'ordinateur alignait 7 pages,
+  le compte et la déconnexion, quand le téléphone en montrait 4.
+  - 4 pages (Recherche, Découvrir, Surveillance, Activité) et un bouton « Menu », partout pareil. Les deux
+    barres lisent les mêmes listes (`main_links`, `menu_links` dans `base.html`) : une page s'ajoute là.
+  - Le nombre de demandes en attente est sur « Menu », qui s'allume quand la page ouverte est dedans ;
+    le raccourci en haut du téléphone, en double, est retiré.
+  - L'en-tête passe en `z-40` : ouvert, le menu doit couvrir le bandeau de la Surveillance (`z-30`).
 - Chantier 24 — restaurer une sauvegarde depuis Réglages (v0.25.0, spec
   `docs/superpowers/specs/2026-12-27-chantier24-restaurer-sauvegarde-design.md`) : il fallait arrêter le
   conteneur et remplacer `torsearch.db` à la main.
