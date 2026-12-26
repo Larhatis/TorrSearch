@@ -61,7 +61,7 @@ async def _render_list(request: Request, error: str | None = None, filter_status
 
     filtered_torrents, counts, current_filter = _filter_torrents(torrents, filter_status)
 
-    # No Jellyfin scan here: the monitor loop (always running) scans once per cycle when a
+    # No Jellyfin scan here: the monitor (always running) checks every minute and scans when a
     # torrent has newly finished (``run_jellyfin_refresh``); "Scanner Jellyfin" forces one.
 
     return templates.TemplateResponse(

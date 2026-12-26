@@ -52,6 +52,9 @@ from torsearch.search.service import search_all, title_queries
 
 logger = logging.getLogger(__name__)
 
+# How often finished downloads are looked for, to scan Jellyfin (one light Transmission call).
+COMPLETION_CHECK_SECONDS = 60
+
 
 def grab_key(result: SearchResult) -> str:
     k = result.infohash or result.download_url
@@ -935,6 +938,7 @@ class MonitorRunner:
         self._tracker_notice = DailyNotice()  # "tracker unreachable" told at most once a day
         self._completed_seen: set[int] = set()
         self._task: asyncio.Task | None = None
+        self._completion_task: asyncio.Task | None = None
         self._wake_event = asyncio.Event()
         self._force_next = False
         self._lock = asyncio.Lock()
@@ -1022,10 +1026,6 @@ class MonitorRunner:
             ))
             for record in records:
                 logger.info("Envoye a Transmission : %s (%s)", record.title, record.search)
-            self._completed_seen = await run_jellyfin_refresh(
-                self._ctx.transmission, getattr(self._ctx, "jellyfin", None),
-                self._completed_seen,
-            )
             await run_request_availability(
                 self._requests, getattr(self._ctx, "jellyfin", None), self._notifier, self._ctx.config,
             )
@@ -1082,15 +1082,29 @@ class MonitorRunner:
     async def start(self) -> None:
         if self._task is None:
             self._task = asyncio.create_task(self._loop())
+        if self._completion_task is None:
+            self._completion_task = asyncio.create_task(self._completion_loop())
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
+        tasks = [t for t in (self._task, self._completion_task) if t is not None]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._task = self._completion_task = None
+
+    async def _completion_loop(self) -> None:
+        """Scan Jellyfin soon after a download ends, whatever the surveillance interval.
+
+        The only place that triggers these scans: a cycle doing it too would scan twice.
+        """
+        while True:
             try:
-                await self._task
-            except asyncio.CancelledError:
-                pass
-            self._task = None
+                self._completed_seen = await run_jellyfin_refresh(
+                    self._ctx.transmission, getattr(self._ctx, "jellyfin", None), self._completed_seen,
+                )
+            except Exception:
+                logger.exception("Completion check failed")
+            await asyncio.sleep(COMPLETION_CHECK_SECONDS)
 
     async def _loop(self) -> None:
         while True:
