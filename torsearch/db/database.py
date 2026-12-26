@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
 
 _SCHEMA = """
@@ -29,6 +30,10 @@ class Database:
             con.execute("PRAGMA journal_mode=WAL")
             con.execute(_SCHEMA)
 
+    @property
+    def path(self) -> Path:
+        return Path(self._path)
+
     def _connect(self) -> sqlite3.Connection:
         con = sqlite3.connect(self._path, timeout=10)
         con.execute("PRAGMA busy_timeout=5000")
@@ -46,6 +51,16 @@ class Database:
         finally:
             dst.close()
             src.close()
+
+    def replace_all(self, rows: Iterable[tuple[str, str, str]], keep: Iterable[str] = ()) -> None:
+        """Put ``rows`` (collection, id, JSON) in place of everything but the ``keep`` collections.
+
+        One transaction: readers see the old content or the new one, and a failure changes nothing.
+        """
+        kept = list(keep)
+        with self._connect() as con:
+            con.execute(f"DELETE FROM documents WHERE collection NOT IN ({', '.join('?' * len(kept))})", kept)
+            con.executemany("INSERT INTO documents(collection, id, data) VALUES(?, ?, ?)", rows)
 
 
 class Collection:

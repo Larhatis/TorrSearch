@@ -178,8 +178,10 @@ version 0.20.1, la dernière à les importer. La clé de session (`.session_secr
 à côté de la base : avec `TORSEARCH_DB=/data/torsearch.db`, elle survit aux recréations du
 conteneur.
 
-**Sauvegarde** : Réglages → Maintenance → « Télécharger la sauvegarde ». Pour restaurer,
-conteneur arrêté, remplace `torsearch.db` dans le volume par la copie.
+**Sauvegarde** : Réglages → Maintenance → « Télécharger la sauvegarde ». Pour la
+remettre en place, choisis le fichier au même endroit puis « Restaurer » : l'état précédent est copié
+à côté de la base (`torsearch-avant-restauration-….db`) et la surveillance reste en pause jusqu'à ce
+que tu la réactives.
 
 ## Développement
 
