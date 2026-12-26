@@ -2,6 +2,16 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- Chantier 24 — restaurer une sauvegarde depuis Réglages (v0.25.0, spec
+  `docs/superpowers/specs/2026-12-27-chantier24-restaurer-sauvegarde-design.md`) : il fallait arrêter le
+  conteneur et remplacer `torsearch.db` à la main.
+  - `settings/backup.py` relit chaque document avec son modèle avant d'écrire ; `Database.replace_all`
+    remplace tout en une transaction, sans redémarrage ; la base précédente est copiée à côté.
+  - Jamais pendant un cycle (`MonitorRunner.hold`), et la surveillance reste en pause ensuite : une
+    vieille sauvegarde ferait retélécharger ce qui a été supprimé depuis.
+  - `NOT_RESTORED` : les accès Claude (un accès révoqué revivrait) et les pannes de trackers (gardées
+    aussi en mémoire). Un store qui garde un état en mémoire doit y figurer ou être relu dans
+    `AppContext.reload`.
 - Chantier 23 — compter les saisons comme les trackers (v0.24.0, spec
   `docs/superpowers/specs/2026-12-26-chantier23-numerotation-saisons-design.md`) : *Dan Da Dan* était dit
   complet avec 12 épisodes sur 24. TMDB n'a qu'une saison, les trackers deux : le pack « S01 » couvrait

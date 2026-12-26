@@ -64,6 +64,11 @@ class AppContext:
             return self._config.metadata
         return MetadataConfig(tmdb_api_key=os.environ.get("TMDB_API_KEY", ""))
 
+    def reload(self) -> None:
+        """Read the settings again: the database was replaced (restored backup)."""
+        self._config = self._store.load()
+        self._rebuild()
+
     def update_settings(self, new_config: Config) -> None:
         self._store.save(new_config)
         self._config = new_config

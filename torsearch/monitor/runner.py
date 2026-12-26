@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
@@ -971,6 +972,12 @@ class MonitorRunner:
     def busy(self) -> bool:
         """Whether a surveillance cycle is running right now."""
         return self._lock.locked()
+
+    @asynccontextmanager
+    async def hold(self) -> AsyncIterator[None]:
+        """Keep any cycle from running meanwhile (the current one is waited for)."""
+        async with self._lock:
+            yield
 
     def run_soon(self, force: bool = False) -> None:
         """Ask the background loop for a cycle now (after the current one, if any).

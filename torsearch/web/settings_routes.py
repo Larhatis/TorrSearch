@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import sqlite3
 import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, Response
 from pydantic import ValidationError
@@ -26,6 +28,7 @@ from torsearch.health import check_all
 from torsearch.indexers.torznab import TorznabIndexer
 from torsearch.models import Category
 from torsearch.notifications.notifier import Notifier
+from torsearch.settings.backup import NOT_RESTORED, BackupError, read_backup
 from torsearch.settings.mutations import (
     SettingsError,
     add_channel,
@@ -46,6 +49,9 @@ from torsearch.web.forms import to_int
 from torsearch.web.templating import templates
 
 settings_router = APIRouter()
+logger = logging.getLogger(__name__)
+
+MAX_BACKUP_BYTES = 50 * 1024 * 1024
 
 
 def _toast(request: Request, ok: bool, message: str):
@@ -97,7 +103,7 @@ _TABS = [
 
 
 @settings_router.get("/settings", response_class=HTMLResponse)
-async def settings_page(request: Request):
+async def settings_page(request: Request, restored: bool = False):
     ctx: AppContext = request.app.state.ctx
     users = getattr(request.app.state, "users", None)
     auth = getattr(request.app.state, "auth", None)
@@ -105,6 +111,7 @@ async def settings_page(request: Request):
     return templates.TemplateResponse(
         request, "settings.html", {
             "settings_tabs": [t for t in _TABS if t[0] != "comptes" or auth_enabled],
+            "restored": restored,
             "config": ctx.config, "indexers": ctx.config.indexers,
             "channels": ctx.config.notifications, "categories": list(Category),
             "users": users.list() if users else [],
@@ -461,6 +468,54 @@ async def settings_backup(request: Request):
         media_type="application/vnd.sqlite3",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+def _restore(state, uploaded: UploadFile) -> Path:
+    """Check the file, copy the current database aside, then replace its content. Returns the copy."""
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / "backup.db"
+        with source.open("wb") as out:
+            shutil.copyfileobj(uploaded.file, out)
+        rows = read_backup(source)
+    safety = state.db.path.with_name(f"torsearch-avant-restauration-{datetime.now():%Y%m%d-%H%M%S}.db")
+    state.db.backup_to(safety)
+    state.db.replace_all(rows, keep=NOT_RESTORED)
+    auth = state.auth
+    if auth.enabled and state.users is not None:
+        state.users.bootstrap_admin(auth.username, auth.password)  # only without any account
+    return safety
+
+
+@settings_router.post("/settings/restore", response_class=HTMLResponse)
+async def settings_restore(request: Request, backup: UploadFile | None = File(None)):
+    state = request.app.state
+
+    def refused(reason: str):
+        return _toast(request, False, f"Restauration impossible : {reason}")
+
+    if state.db is None or state.monitor is None:
+        return refused("base indisponible.")
+    if backup is None or not backup.filename:
+        return refused("choisis d'abord un fichier.")
+    if (backup.size or 0) > MAX_BACKUP_BYTES:
+        return refused("fichier trop gros.")
+    if state.monitor.busy:
+        return refused("la surveillance est en plein travail, reessaie dans quelques minutes.")
+    async with state.monitor.hold():
+        try:
+            safety = await run_in_threadpool(_restore, state, backup)
+        except BackupError as exc:
+            return refused(str(exc))
+        except (OSError, sqlite3.Error) as exc:
+            logger.warning("Restauration echouee : %s", exc)
+            return refused("ecriture impossible (disque plein ?). Rien n'a ete change.")
+        ctx: AppContext = state.ctx
+        ctx.reload()
+        # An old list would fetch again what was deleted since: the user looks at it first.
+        monitor = ctx.config.monitor.model_copy(update={"enabled": False})
+        ctx.update_settings(ctx.config.model_copy(update={"monitor": monitor}))
+    logger.info("Sauvegarde restauree ; base precedente gardee dans %s", safety)
+    return Response(headers={"HX-Redirect": "/settings?restored=1"})
 
 
 _LOG_LEVELS = {"info": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR}

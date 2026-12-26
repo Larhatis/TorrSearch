@@ -4,8 +4,18 @@
     <h2 class="text-sm font-semibold text-white">Sauvegarde</h2>
   </div>
   <p class="mb-3 text-xs text-slate-400">Telecharge une copie complete de la base (reglages, surveillance, comptes, historique).
-    Elle contient tes cles API : garde-la en lieu sur. Pour restaurer, remplace <code class="text-slate-300">torsearch.db</code> dans le volume <code class="text-slate-300">/data</code>, conteneur arrete.</p>
+    Elle contient tes cles API : garde-la en lieu sur.</p>
   <a href="/settings/backup" download class="inline-flex items-center gap-1.5 rounded bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-sm font-semibold text-slate-900"><i class="ti ti-download"></i> Telecharger la sauvegarde</a>
+  <form hx-post="/settings/restore" hx-encoding="multipart/form-data" hx-target="#toast" hx-disabled-elt="find button"
+        hx-confirm="Remplacer les reglages, les comptes et les listes actuels par ceux de cette sauvegarde ?{% if auth_enabled %} Il faudra te connecter avec le mot de passe de l'epoque.{% endif %}"
+        class="mt-5 border-t border-slate-700/70 pt-4">
+    <p class="mb-3 text-xs text-slate-400">Remettre une sauvegarde en place. L'etat actuel est d'abord copie a cote de la base, et la surveillance reste en pause ensuite. Tes films et series ne sont pas touches.</p>
+    <div class="flex flex-wrap items-center gap-3">
+      <input type="file" name="backup" accept=".db" required aria-label="Fichier de sauvegarde"
+             class="w-full sm:w-auto max-w-full text-xs text-slate-300 file:mr-3 file:rounded file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white">
+      <button class="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded bg-slate-700 hover:bg-slate-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><i class="ti ti-database-import"></i> Restaurer</button>
+    </div>
+  </form>
 </section>
 
 <section class="rounded-xl border border-slate-700 bg-slate-800/40 p-4 sm:p-5">

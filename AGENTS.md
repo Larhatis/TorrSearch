@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.24.0)
+## 2. État actuel (v0.25.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -60,7 +60,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `context.py` | `AppContext` : config courante + clients (recherche, Transmission, TMDB, Jellyfin), reconstruits à chaque changement de réglages. Repli `TMDB_API_KEY` si aucune clé en base. |
 | `config.py` | Modèles pydantic **gelés** de la config (trackers, Transmission, profil, chemins…). |
 | `db/database.py` | Mini document-store sur SQLite (WAL) : `collection(name)` → `get/upsert/delete/all`. |
-| `settings/` | `store.py` (config persistée en base, amorcée une fois depuis un YAML) ; `mutations.py` (fonctions pures qui renvoient une nouvelle `Config`, valident les noms). |
+| `settings/` | `backup.py` (contrôle d'une sauvegarde avant restauration) ; `store.py` (config persistée en base, amorcée une fois depuis un YAML) ; `mutations.py` (fonctions pures qui renvoient une nouvelle `Config`, valident les noms). |
 | `indexers/torznab.py` | Client Torznab : recherche, `test()` (`t=caps`), suivi **sûr** des redirections, `RateLimited` sur HTTP 429. |
 | `indexers/throttle.py` | `TrackerThrottle` : une requête à la fois par tracker, délai minimal, pause. |
 | `parser/release.py` | Parseur de nom de release (titre, année, SxxEyy, résolution, source, flag `is_banned_source`, langue, codec). |
@@ -203,6 +203,6 @@ Chantiers terminés : voir CHANGELOG.md.
 - Icône sur l'écran d'accueil du téléphone et favicon : terminé en v0.21.0.
 - Prochaine étape : menu simplifié.
 
-**Petits chantiers** : restauration d'une sauvegarde depuis l'UI ; notification personnelle
+**Petits chantiers** : notification personnelle
 du demandeur (canal par utilisateur) ; retrait de l'ancienne copie après un upgrade/PROPER
 terminé (peu utile tant que les upgrades sont désactivés).
