@@ -2,6 +2,15 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- v0.23.2 — page Activité et heures :
+  - Supprimer un torrent demande confirmation : « + Donnees » effaçait les fichiers au premier appui, sur
+    une liste redessinée toutes les 3 s, donc des boutons qui bougent sous le doigt.
+  - La page s'ouvre sur « En cours », montre 30 torrents (les plus récents d'abord, « Voir plus ») et a une
+    recherche par nom. Avec 583 torrents en production, elle renvoyait 1,7 Mo toutes les 3 s. L'état
+    (`filter`, `limit`, `q`) est dans l'URL de chaque requête. Pas de `hx-sync` sur la liste : htmx le
+    transmet aux boutons, un clic pendant un rafraîchissement serait ignoré.
+  - Heures affichées dans le fuseau du serveur (filtre `local`) au lieu d'UTC ; l'image Docker est à
+    l'heure de Paris par défaut (`TZ`). Les dates restent stockées en UTC.
 - v0.23.1 — scan Jellyfin dans la minute qui suit la fin d'un téléchargement :
   - Il était lancé à la fin d'un cycle de surveillance, donc jusqu'à 30 min plus tard (l'intervalle réglé).
     `MonitorRunner._completion_loop` regarde Transmission toutes les 60 s, à part du cycle, qui peut

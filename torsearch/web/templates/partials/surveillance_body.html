@@ -24,7 +24,7 @@
           {% if monitor.enabled and runner and runner.last_run_at %}
           <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-xs text-emerald-400 font-medium">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            Robot actif &middot; Verif {{ runner.last_run_at.strftime('%H:%M:%S') }}
+            Robot actif &middot; Verif {{ runner.last_run_at | local('%H:%M:%S') }}
             {% if runner.last_run_count > 0 %}({{ runner.last_run_count }} nouveau{{ 'x' if runner.last_run_count > 1 else '' }}){% endif %}
           </span>
           {% elif monitor.enabled %}
@@ -236,7 +236,7 @@
           </div>
           {% if m.grabbed_at %}
           <div class="mt-1 text-[10px] text-slate-500">
-            Obtenu le {{ m.grabbed_at.strftime('%d/%m/%Y') }}
+            Obtenu le {{ m.grabbed_at | local('%d/%m/%Y') }}
           </div>
           {% endif %}
           {% else %}

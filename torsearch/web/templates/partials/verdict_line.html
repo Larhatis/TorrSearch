@@ -5,7 +5,7 @@
 </p>
 {% endif %}
 {% if v and v.at %}
-<p class="mt-1 text-[11px] leading-snug text-slate-400" title="{{ v.at.strftime('%d/%m/%Y %H:%M') }}">
+<p class="mt-1 text-[11px] leading-snug text-slate-400" title="{{ v.at | local('%d/%m/%Y %H:%M') }}">
   <i class="ti ti-radar text-sky-400"></i> {{ v.at | ago | capitalize }} : {{ v.summary }}
 </p>
 {% if v.top_reasons %}

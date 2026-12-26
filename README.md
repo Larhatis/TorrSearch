@@ -85,6 +85,7 @@ Tout se règle dans l'interface ; quelques options passent par l'environnement (
 | Découverte | Réglages → Découverte (TMDB), ou `TMDB_API_KEY` | Clé gratuite sur [themoviedb.org](https://www.themoviedb.org/) (Paramètres → API du site TMDB). La clé saisie dans Réglages est prioritaire. Active la page **Découvrir** et la bibliothèque. |
 | Jellyfin | Réglages → Jellyfin | URL + clé API, pour marquer les médias déjà présents et proposer la lecture. |
 | Authentification | `TORSEARCH_USERNAME` / `TORSEARCH_PASSWORD` | Active la connexion ; ce compte devient l'**administrateur** au premier démarrage. Désactivée si l'une manque. |
+| Fuseau horaire | `TZ` | `Europe/Paris` par défaut dans l'image Docker. |
 
 ## Rôles & demandes
 

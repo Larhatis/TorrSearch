@@ -5,7 +5,7 @@
       {% if monitor.enabled and runner and runner.last_run_at %}
       <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs text-slate-400">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-        Derniere verif : {{ runner.last_run_at.strftime('%H:%M:%S') }}
+        Derniere verif : {{ runner.last_run_at | local('%H:%M:%S') }}
       </span>
       {% endif %}
     </div>
@@ -22,7 +22,7 @@
     <span class="shrink-0 rounded px-2 py-0.5 text-xs {% if r.kind == 'grabbed' %}bg-emerald-700{% else %}bg-sky-700{% endif %}">{{ 'grabbe' if r.kind == 'grabbed' else 'trouve' }}</span>
     <span class="min-w-0 text-slate-400">{{ r.search }}</span>
     <span class="order-last w-full min-w-0 break-all text-xs text-slate-300 sm:order-none sm:w-auto sm:flex-1 sm:text-sm">{{ r.title }}</span>
-    <span class="ml-auto shrink-0 text-slate-500 text-xs">{{ r.at.strftime('%Y-%m-%d %H:%M') }}</span>
+    <span class="ml-auto shrink-0 text-slate-500 text-xs">{{ r.at | local('%Y-%m-%d %H:%M') }}</span>
     {% if r.kind == 'found' %}
     <form hx-post="/download" hx-target="#toast" class="inline">
       <input type="hidden" name="download_url" value="{{ r.download_url }}">

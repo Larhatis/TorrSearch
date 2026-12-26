@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi.templating import Jinja2Templates
 
 from torsearch import __version__
+from torsearch.models import as_utc
 from torsearch.search.availability import quality_label
 from torsearch.search.filters import detect_quality
 
@@ -51,8 +52,14 @@ def ago(when: datetime, now: datetime | None = None) -> str:
     return f"il y a {minutes // (24 * 60)} j"
 
 
+def local(when: datetime, fmt: str) -> str:
+    """``when`` (kept in UTC) in the server's time zone (``TZ``)."""
+    return as_utc(when).astimezone().strftime(fmt)
+
+
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR), context_processors=[_auth_context, _monitor_context])
 templates.env.filters["ago"] = ago
+templates.env.filters["local"] = local
 templates.env.filters["quality_label"] = quality_label
 templates.env.globals["detect_quality"] = detect_quality
 templates.env.globals["app_version"] = __version__
