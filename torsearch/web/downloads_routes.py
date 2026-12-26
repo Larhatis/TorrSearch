@@ -1,15 +1,30 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from urllib.parse import quote
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from torsearch.context import AppContext
 from torsearch.redact import redact
+from torsearch.search.matcher import normalize_title
 from torsearch.transmission.client import TorrentInfo
 from torsearch.web.authz import effective_role
 from torsearch.web.templating import templates
 
 downloads_router = APIRouter()
+
+# The list is redrawn every 3 s: with hundreds of torrents, showing them all weighed megabytes.
+PAGE_SIZE = 30
+_LONG_AGO = datetime.min.replace(tzinfo=UTC)
+
+
+def _search_torrents(torrents: list[TorrentInfo], query: str) -> list[TorrentInfo]:
+    """Torrents whose name holds every word of ``query`` (case, accents and dots ignored)."""
+    words = normalize_title(query).split()
+    return [t for t in torrents if all(w in normalize_title(t.name) for w in words)] if words else torrents
+
 
 def _format_rate(bytes_per_sec: int | float) -> str:
     r = float(bytes_per_sec)
@@ -40,11 +55,18 @@ def _filter_torrents(
         filtered = [t for t in torrents if t.status == "stopped" or t.status_label == "En pause"]
     else:
         filter_status = "all"
-        filtered = torrents
+        filtered = list(torrents)
     return filtered, counts, filter_status
 
 
-async def _render_list(request: Request, error: str | None = None, filter_status: str = "all"):
+async def _render_list(request: Request, error: str | None = None):
+    """The list as the page shows it: ``filter``, ``limit`` and ``q`` come with every request."""
+    params = request.query_params
+    query = params.get("q", "").strip()
+    try:
+        limit = max(int(params.get("limit", PAGE_SIZE)), PAGE_SIZE)
+    except ValueError:
+        limit = PAGE_SIZE
     ctx: AppContext = request.app.state.ctx
     torrents: list[TorrentInfo] = []
     if error is None:
@@ -59,7 +81,10 @@ async def _render_list(request: Request, error: str | None = None, filter_status
         1 for t in torrents if t.down_rate > 0 or t.up_rate > 0 or t.status in ("downloading", "seeding")
     )
 
-    filtered_torrents, counts, current_filter = _filter_torrents(torrents, filter_status)
+    filtered_torrents, counts, current_filter = _filter_torrents(
+        _search_torrents(torrents, query), params.get("filter", "all"),
+    )
+    filtered_torrents.sort(key=lambda t: t.date_added or _LONG_AGO, reverse=True)
 
     # No Jellyfin scan here: the monitor (always running) checks every minute and scans when a
     # torrent has newly finished (``run_jellyfin_refresh``); "Scanner Jellyfin" forces one.
@@ -68,7 +93,11 @@ async def _render_list(request: Request, error: str | None = None, filter_status
         request,
         "partials/downloads_list.html",
         {
-            "torrents": filtered_torrents,
+            "torrents": filtered_torrents[:limit],
+            "hidden_count": max(len(filtered_torrents) - limit, 0),
+            "limit": limit,
+            "page_size": PAGE_SIZE,
+            "query": quote(query, safe=""),
             "all_torrents_count": len(torrents),
             "counts": counts,
             "current_filter": current_filter,
@@ -88,8 +117,8 @@ async def downloads_page(request: Request):
 
 @downloads_router.get("/downloads/list", response_class=HTMLResponse)
 @downloads_router.get("/activity/list", response_class=HTMLResponse)
-async def downloads_list(request: Request, filter: str = "all"):
-    return await _render_list(request, filter_status=filter)
+async def downloads_list(request: Request):
+    return await _render_list(request)
 
 
 @downloads_router.post("/downloads/scan-jellyfin", response_class=HTMLResponse)
@@ -109,27 +138,27 @@ async def scan_jellyfin(request: Request):
 
 @downloads_router.post("/downloads/{torrent_id}/pause", response_class=HTMLResponse)
 @downloads_router.post("/activity/{torrent_id}/pause", response_class=HTMLResponse)
-async def pause(request: Request, torrent_id: int, filter: str = "all"):
+async def pause(request: Request, torrent_id: int):
     try:
         await request.app.state.ctx.transmission.pause(torrent_id)
     except Exception as exc:
-        return await _render_list(request, error=f"Action impossible : {redact(str(exc))}", filter_status=filter)
-    return await _render_list(request, filter_status=filter)
+        return await _render_list(request, error=f"Action impossible : {redact(str(exc))}")
+    return await _render_list(request)
 
 
 @downloads_router.post("/downloads/{torrent_id}/resume", response_class=HTMLResponse)
 @downloads_router.post("/activity/{torrent_id}/resume", response_class=HTMLResponse)
-async def resume(request: Request, torrent_id: int, filter: str = "all"):
+async def resume(request: Request, torrent_id: int):
     try:
         await request.app.state.ctx.transmission.resume(torrent_id)
     except Exception as exc:
-        return await _render_list(request, error=f"Action impossible : {redact(str(exc))}", filter_status=filter)
-    return await _render_list(request, filter_status=filter)
+        return await _render_list(request, error=f"Action impossible : {redact(str(exc))}")
+    return await _render_list(request)
 
 
 @downloads_router.post("/downloads/{info_hash}/delete", response_class=HTMLResponse)
 @downloads_router.post("/activity/{info_hash}/delete", response_class=HTMLResponse)
-async def delete(request: Request, info_hash: str, delete_data: bool = False, filter: str = "all"):
+async def delete(request: Request, info_hash: str, delete_data: bool = False):
     # Deleting files is the admin's call (like the cleanup page); members only drop the torrent.
     if delete_data and effective_role(request) != "admin":
         raise HTTPException(status_code=403, detail="Acces refuse")
@@ -139,9 +168,8 @@ async def delete(request: Request, info_hash: str, delete_data: bool = False, fi
         torrent = next((t for t in await transmission.list_torrents()
                         if t.info_hash and t.info_hash.lower() == info_hash.lower()), None)
         if torrent is None:
-            return await _render_list(request, error="Torrent introuvable : il a deja ete retire.",
-                                      filter_status=filter)
+            return await _render_list(request, error="Torrent introuvable : il a deja ete retire.")
         await transmission.remove(torrent.id, delete_data=delete_data)
     except Exception as exc:
-        return await _render_list(request, error=f"Action impossible : {redact(str(exc))}", filter_status=filter)
-    return await _render_list(request, filter_status=filter)
+        return await _render_list(request, error=f"Action impossible : {redact(str(exc))}")
+    return await _render_list(request)

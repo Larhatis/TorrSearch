@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 from fakes import JellyfinBase, TransmissionBase
 from fastapi.testclient import TestClient
 
@@ -253,3 +255,60 @@ def test_every_deletion_asks_for_confirmation():
         assert 'hx-confirm="' in button and "X &#34;2024&#34; &amp; Co" in button.split("</button>")[0]
     assert "Les fichiers restent" in buttons[0]
     assert "definitif" in buttons[1]
+
+
+def _many(n):
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    return [_ti(id=i, name=f"Torrent.{i:03d}.end", percent=100.0, status="seeding", down_rate=0,
+                info_hash=f"h{i}", date_added=start + timedelta(days=i)) for i in range(n)]
+
+
+def test_page_opens_on_running_downloads_with_a_search_field():
+    html = _client(FakeTransmission()).get("/downloads").text
+    assert 'hx-get="/downloads/list?filter=downloading"' in html
+    assert 'name="q"' in html
+    # Outside the list, which is redrawn every 3 s: typing must not lose the focus.
+    assert html.index('name="q"') < html.index('id="downloads-list"')
+
+
+def test_list_shows_the_newest_torrents_and_a_button_for_more():
+    client = _client(FakeTransmission(_many(70)))
+    html = client.get("/downloads/list?filter=completed").text
+    assert html.count(".end</span>") == 30
+    assert html.index("Torrent.069.end</span>") < html.index("Torrent.040.end</span>")
+    assert "Torrent.039.end" not in html
+    assert "Voir plus" in html and "limit=60" in html
+    everything = client.get("/downloads/list?filter=completed&limit=90").text
+    assert everything.count(".end</span>") == 70
+    assert "Voir plus" not in everything
+
+
+def test_search_matches_words_whatever_the_dots_and_accents():
+    torrents = [_ti(id=1, name="Les.Évadés.1994.MULTi"), _ti(id=2, name="Dune.2021.MULTi")]
+    client = _client(FakeTransmission(torrents))
+    html = client.get("/downloads/list", params={"q": "evades  les"}).text
+    assert "vadés.1994" in html
+    assert "Dune.2021" not in html
+    assert "Aucun torrent" in client.get("/downloads/list", params={"q": "matrix"}).text
+
+
+def test_refresh_and_actions_keep_the_search_and_the_length():
+    client = _client(FakeTransmission(_many(70)))
+    state = "filter=completed&amp;limit=60&amp;q=a%26b%20torrent"
+    html = client.get("/downloads/list", params={"filter": "completed", "limit": 60, "q": "a&b torrent"}).text
+    assert f'hx-get="/downloads/list?{state}"' in html
+    html = client.post("/downloads/1/pause?filter=completed&limit=60&q=torrent").text
+    assert html.count(".end</span>") == 60
+    assert "/pause?filter=completed&amp;limit=60&amp;q=torrent" in html
+
+
+def test_a_silly_limit_is_bounded():
+    client = _client(FakeTransmission(_many(3)))
+    assert client.get("/downloads/list?limit=-5").text.count(".end</span>") == 3
+
+
+def test_the_refreshing_list_sets_no_inherited_hx_sync():
+    """htmx hands hx-sync down: "drop" on the list would ignore a click made during a refresh."""
+    client = _client(FakeTransmission(_many(1)))
+    for html in (client.get("/downloads").text, client.get("/downloads/list").text):
+        assert "hx-sync" not in html.split('<div id="downloads-list"')[1].split(">")[0]

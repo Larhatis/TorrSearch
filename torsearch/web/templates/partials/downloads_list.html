@@ -1,6 +1,8 @@
-<div id="downloads-list" hx-get="/downloads/list?filter={{ current_filter }}" hx-trigger="every 3s" hx-swap="outerHTML">
+{% set search = "&q=" ~ query if query else "" %}
+{% set state = "filter=" ~ current_filter ~ "&limit=" ~ limit ~ search %}
+<div id="downloads-list" hx-get="/downloads/list?{{ state }}" hx-trigger="every 3s" hx-swap="outerHTML">
   {% if error %}<div class="rounded bg-red-600 px-3 py-2 text-sm mb-3">{{ error }}</div>{% endif %}
-  {% if not counts or counts.all == 0 %}
+  {% if not all_torrents_count %}
     <p class="text-slate-400">Aucun telechargement en cours.</p>
   {% else %}
   <div class="mb-4 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3">
@@ -23,35 +25,35 @@
         <i class="ti ti-layers text-slate-400"></i>
         <span>Actifs :</span>
       </div>
-      <span class="font-semibold text-slate-100 text-[11px] sm:text-xs truncate">{{ active_count }} / {{ counts.all }}</span>
+      <span class="font-semibold text-slate-100 text-[11px] sm:text-xs truncate">{{ active_count }} / {{ all_torrents_count }}</span>
     </div>
   </div>
 
   <div class="mb-4 flex gap-1.5 sm:gap-2 border-b border-slate-800 pb-3 overflow-x-auto no-scrollbar flex-nowrap">
-    <button hx-get="/downloads/list?filter=all" hx-target="#downloads-list" hx-swap="outerHTML"
+    <button hx-get="/downloads/list?filter=all{{ search }}" hx-target="#downloads-list" hx-swap="outerHTML" hx-sync="#downloads-list:replace"
             class="shrink-0 flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold {{ 'bg-slate-700 text-white' if current_filter == 'all' else 'text-slate-400 hover:text-slate-200' }}">
       <span>Tous</span>
       <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">{{ counts.all }}</span>
     </button>
-    <button hx-get="/downloads/list?filter=downloading" hx-target="#downloads-list" hx-swap="outerHTML"
+    <button hx-get="/downloads/list?filter=downloading{{ search }}" hx-target="#downloads-list" hx-swap="outerHTML" hx-sync="#downloads-list:replace"
             class="shrink-0 flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold {{ 'bg-slate-700 text-white' if current_filter == 'downloading' else 'text-slate-400 hover:text-slate-200' }}">
       <i class="ti ti-arrow-down text-emerald-400"></i>
       <span>En cours</span>
       <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">{{ counts.downloading }}</span>
     </button>
-    <button hx-get="/downloads/list?filter=completed" hx-target="#downloads-list" hx-swap="outerHTML"
+    <button hx-get="/downloads/list?filter=completed{{ search }}" hx-target="#downloads-list" hx-swap="outerHTML" hx-sync="#downloads-list:replace"
             class="shrink-0 flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold {{ 'bg-slate-700 text-white' if current_filter == 'completed' else 'text-slate-400 hover:text-slate-200' }}">
       <i class="ti ti-check text-sky-400"></i>
       <span>Termines</span>
       <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">{{ counts.completed }}</span>
     </button>
-    <button hx-get="/downloads/list?filter=active" hx-target="#downloads-list" hx-swap="outerHTML"
+    <button hx-get="/downloads/list?filter=active{{ search }}" hx-target="#downloads-list" hx-swap="outerHTML" hx-sync="#downloads-list:replace"
             class="shrink-0 flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold {{ 'bg-slate-700 text-white' if current_filter == 'active' else 'text-slate-400 hover:text-slate-200' }}">
       <i class="ti ti-activity text-emerald-400"></i>
       <span>Actifs</span>
       <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">{{ counts.active }}</span>
     </button>
-    <button hx-get="/downloads/list?filter=paused" hx-target="#downloads-list" hx-swap="outerHTML"
+    <button hx-get="/downloads/list?filter=paused{{ search }}" hx-target="#downloads-list" hx-swap="outerHTML" hx-sync="#downloads-list:replace"
             class="shrink-0 flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold {{ 'bg-slate-700 text-white' if current_filter == 'paused' else 'text-slate-400 hover:text-slate-200' }}">
       <i class="ti ti-player-pause text-slate-400"></i>
       <span>En pause</span>
@@ -60,7 +62,7 @@
   </div>
 
   {% if not torrents %}
-    <p class="text-slate-400 py-4">Aucun torrent dans cette categorie.</p>
+    <p class="text-slate-400 py-4">{{ "Aucun torrent ne correspond a cette recherche." if query else "Aucun torrent dans cette categorie." }}</p>
   {% else %}
   <div class="space-y-3">
   {% for t in torrents %}
@@ -96,27 +98,27 @@
         </div>
         <div class="flex items-center gap-1.5 self-end sm:self-start shrink-0 pt-1 sm:pt-0">
           {% if t.status == 'stopped' or t.status_label == 'En pause' %}
-          <button hx-post="/downloads/{{ t.id }}/resume?filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
+          <button hx-post="/downloads/{{ t.id }}/resume?{{ state }}" hx-target="#downloads-list" hx-swap="outerHTML"
                   title="Reprendre"
                   class="flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white">
             <i class="ti ti-player-play"></i> Reprendre
           </button>
           {% else %}
-          <button hx-post="/downloads/{{ t.id }}/pause?filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
+          <button hx-post="/downloads/{{ t.id }}/pause?{{ state }}" hx-target="#downloads-list" hx-swap="outerHTML"
                   title="Pause"
                   class="flex items-center gap-1 rounded bg-amber-600 hover:bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white">
             <i class="ti ti-player-pause"></i> Pause
           </button>
           {% endif %}
           {% if t.info_hash %}
-          <button hx-post="/downloads/{{ t.info_hash }}/delete?filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
+          <button hx-post="/downloads/{{ t.info_hash }}/delete?{{ state }}" hx-target="#downloads-list" hx-swap="outerHTML"
                   hx-confirm="Retirer « {{ t.name }} » de Transmission ? Les fichiers restent sur le disque."
                   title="Supprimer le torrent"
                   class="rounded bg-slate-800 hover:bg-red-700/80 border border-slate-700 hover:border-red-600 px-2 py-1 text-xs text-slate-300 hover:text-white transition-colors">
             <i class="ti ti-trash"></i> Supprimer
           </button>
           {% if is_admin %}
-          <button hx-post="/downloads/{{ t.info_hash }}/delete?delete_data=true&filter={{ current_filter }}" hx-target="#downloads-list" hx-swap="outerHTML"
+          <button hx-post="/downloads/{{ t.info_hash }}/delete?delete_data=true&{{ state }}" hx-target="#downloads-list" hx-swap="outerHTML"
                   hx-confirm="Supprimer « {{ t.name }} » et ses fichiers ? C'est definitif."
                   title="Supprimer avec donnees"
                   class="rounded bg-red-700 hover:bg-red-600 px-2 py-1 text-xs text-white transition-colors">
@@ -136,6 +138,12 @@
     </div>
   {% endfor %}
   </div>
+  {% if hidden_count %}
+  <button hx-get="/downloads/list?filter={{ current_filter }}&limit={{ limit + page_size }}{{ search }}" hx-target="#downloads-list" hx-swap="outerHTML" hx-sync="#downloads-list:replace"
+          class="mt-4 w-full rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2.5 text-sm font-semibold text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400 transition-colors">
+    Voir plus ({{ hidden_count }} restant{{ 's' if hidden_count > 1 else '' }})
+  </button>
+  {% endif %}
   {% endif %}
   {% endif %}
 </div>
