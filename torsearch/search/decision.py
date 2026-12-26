@@ -393,8 +393,7 @@ REPACK_WINDOW = timedelta(days=14)
 # whole back catalogue (old files are not deleted).
 UPGRADE_WINDOW = timedelta(days=30)
 LANGUAGE_WINDOW = timedelta(days=365)  # a French version can come months after the VOSTFR
-_FRENCH_TIER = 2  # VF/VFQ and better (MULTi, VFF)
-FRENCH_LANGUAGES = frozenset({"multi", "vff", "vf", "vfq"})  # French audio (tier <= _FRENCH_TIER)
+FRENCH_LANGUAGES = frozenset({"multi", "vff", "vf", "vfq"})  # French audio, whatever the dub
 _REPACK_EDITIONS = ("proper", "repack")
 _GROUP_RE = re.compile(r"-([A-Za-z0-9]+)(?:\.(?:mkv|mp4|avi))?$")
 
@@ -406,12 +405,26 @@ def release_group(title: str) -> str | None:
 
 
 def wants_better_language(title: str, grabbed_at: datetime, now: datetime) -> bool:
-    """Whether a VOSTFR grab is still worth replacing by a French release.
+    """Whether a VOSTFR or VFQ grab is still worth replacing (see ``is_better_language``).
 
-    Only VOSTFR: the monitor never takes a release without language or in VO (v0.14.1), so
+    Never a release without language: the monitor never takes a release without language or in VO (v0.14.1), so
     such a grab was a person's choice, maybe a French release whose name does not say so.
     """
-    return parse_release(title).language == "vostfr" and now - grabbed_at <= LANGUAGE_WINDOW
+    return parse_release(title).language in ("vostfr", "vfq") and now - grabbed_at <= LANGUAGE_WINDOW
+
+
+def is_better_language(candidate: ParsedRelease, previous: ParsedRelease) -> bool:
+    """French audio instead of a VOSTFR, or the dub from France instead of the Quebec one.
+
+    A "MULTi" that does not name its dub never replaces a VFQ: it may be the very same one.
+    """
+    if previous.language == "vostfr":
+        return candidate.language in FRENCH_LANGUAGES
+    return previous.language == "vfq" and candidate.vff
+
+
+def _quality_index(resolution: str, qualities: list[str] | None) -> int:
+    return qualities.index(resolution) if qualities and resolution in qualities else 999
 
 
 def replacement_reason(
@@ -426,14 +439,16 @@ def replacement_reason(
 
     ``"repack"``: a PROPER/REPACK of a recent grab, same resolution and (when both are
     tagged) same group. ``"language"``: a French release for a VOSTFR grab of the last year,
-    whatever the resolution and the upgrades option.
+    whatever the resolution and the upgrades option, or a VFF for a VFQ, unless its picture is worse.
     ``"upgrade"``: upgrades enabled, a grab of the last 30 days, and a strictly better quality
     of the profile without a worse language.
     """
     previous = parse_release(previous_title)
     if (
-        _get_lang_tier(candidate.language) <= _FRENCH_TIER
+        is_better_language(candidate, previous)
         and wants_better_language(previous_title, previous_at, now)
+        and (previous.language == "vostfr"
+             or _quality_index(candidate.resolution, qualities) <= _quality_index(previous.resolution, qualities))
     ):
         return "language"
     if (
@@ -441,14 +456,14 @@ def replacement_reason(
         and previous.edition not in _REPACK_EDITIONS
         and candidate.resolution == previous.resolution
         and now - previous_at <= REPACK_WINDOW
+        and _get_lang_tier(candidate.language) <= _get_lang_tier(previous.language)
     ):
         cand_group, prev_group = release_group(candidate.raw_title), release_group(previous_title)
         if not (cand_group and prev_group and cand_group.lower() != prev_group.lower()):
             return "repack"
     if upgrades and qualities and candidate.resolution in qualities and now - previous_at <= UPGRADE_WINDOW:
-        prev_rank = qualities.index(previous.resolution) if previous.resolution in qualities else 999
         if (
-            qualities.index(candidate.resolution) < prev_rank
+            _quality_index(candidate.resolution, qualities) < _quality_index(previous.resolution, qualities)
             and _get_lang_tier(candidate.language) <= _get_lang_tier(previous.language)
         ):
             return "upgrade"

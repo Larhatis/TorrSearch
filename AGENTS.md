@@ -21,11 +21,11 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.26.0)
+## 2. État actuel (v0.27.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
-automatique, purge des torrents morts, remplacement VOSTFR → VF, calendrier, ménage, demandes et
+automatique, purge des torrents morts, remplacement VOSTFR → VF et VFQ → VFF, calendrier, ménage, demandes et
 comptes, notifications, panneau d'état, connecteur Claude (éteint par défaut).
 
 **L'historique détaillé est dans [CHANGELOG.md](CHANGELOG.md)** : pour chaque version, ce qui a changé

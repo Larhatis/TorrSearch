@@ -47,6 +47,10 @@ _LANGUAGE_PATTERNS = [
     ("vo", re.compile(r"\b(english|eng|vo)\b", re.IGNORECASE)),
 ]
 
+_VFF_RE = re.compile(r"\b(truefrench|vff|vfi|vf2)\b", re.IGNORECASE)
+# "MULTi" says nothing of the French dub; these do ("CA" in capitals: "MULTi.CA.1080p").
+_VFQ_RE = re.compile(r"\bvfq\b|\bmulti\b.*\b(?-i:CA)\b", re.IGNORECASE)
+
 _CODEC_PATTERNS = [
     ("h265", re.compile(r"\b(h[-._]?265)\b", re.IGNORECASE)),
     ("x265", re.compile(r"\b(x265|hevc)\b", re.IGNORECASE)),
@@ -114,7 +118,8 @@ class ParsedRelease:
     resolution: str = "unknown"
     source: str = "other"
     is_banned_source: bool = False
-    language: str = "unknown"
+    language: str = "unknown"  # "vfq" also for a MULTi whose only French dub is the Quebec one
+    vff: bool = False  # the name announces the dub from France (VFF, VF2, TRUEFRENCH)
     codec: str = "unknown"
     edition: str | None = None
     hdr: tuple[str, ...] = ()
@@ -148,6 +153,9 @@ def parse_release(raw_title: str) -> ParsedRelease:
 
     # 5. Language, codec, edition
     language, lang_pos = _find_label(_LANGUAGE_PATTERNS, title_work, title_end, 0)
+    vff = _VFF_RE.search(title_work, title_end) is not None
+    if language == "multi" and not vff and _VFQ_RE.search(title_work, title_end):
+        language = "vfq"
     codec, codec_pos = _find_label(_CODEC_PATTERNS, title_work, title_end, 0)
     edition, edition_pos = _find_label(_EDITION_PATTERNS, title_work, title_end, 0)
 
@@ -179,6 +187,7 @@ def parse_release(raw_title: str) -> ParsedRelease:
         source=source or "other",
         is_banned_source=is_banned,
         language=language or "unknown",
+        vff=vff,
         codec=codec or "unknown",
         edition=edition,
         hdr=_dynamic_range(title_work),

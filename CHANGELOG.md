@@ -2,6 +2,14 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- Chantier 26 — la VFF avant la VFQ (v0.27.0, spec
+  `docs/superpowers/specs/2026-12-27-chantier26-vff-avant-vfq-design.md`) : « MULTi.VFQ » était lu « multi »,
+  donc à égalité avec la VFF et jamais remplacé ; 17 films en production étaient en VFQ.
+  - Le parseur lit « MULTi » + « VFQ »/« CA » comme `vfq`, et `ParsedRelease.vff` dit si la VFF est annoncée.
+  - `is_better_language` est la seule règle « meilleure langue » (recherche, copie déjà là, purge). Un « MULTi »
+    sans précision ne remplace pas une VFQ, ni une VFF à l'image moins bonne.
+  - L'ancienne VFQ reste (page Ménage) : le retrait automatique ne concerne que les VOSTFR.
+  - Un PROPER/REPACK ne fait plus passer à une langue moins bonne.
 - Chantier 25 — menu simplifié (v0.26.0, spec
   `docs/superpowers/specs/2026-12-27-chantier25-menu-simplifie-design.md`) : l'ordinateur alignait 7 pages,
   le compte et la déconnexion, quand le téléphone en montrait 4.
