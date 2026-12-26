@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.25.0)
+## 2. État actuel (v0.26.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -195,13 +195,13 @@ partiel renvoyé et injecté par HTMX. La surveillance tourne dans la même bouc
 
 Chantiers terminés : voir CHANGELOG.md.
 
-**Chantier 4 — interface & expérience utilisateur (en cours)** :
+**Chantier 4 — interface & expérience utilisateur (terminé)** :
 - Assets servis localement (Zéro CDN : Tailwind, Tabler Icons, HTMX) : terminé en v0.3.7.
 - Pages détail film et série avec synopsis, statut Jellyfin et recherche 1-clic : terminé en v0.3.7.
 - Interface tactile entièrement responsive mobile (Bottom bar, cartes adaptatives, menus tactiles) : terminé en v0.3.8.
 - Réglages en onglets : terminé en v0.4.0.
 - Icône sur l'écran d'accueil du téléphone et favicon : terminé en v0.21.0.
-- Prochaine étape : menu simplifié.
+- Menu simplifié (4 pages + « Menu », identique sur ordinateur et téléphone) : terminé en v0.26.0.
 
 **Petits chantiers** : notification personnelle
 du demandeur (canal par utilisateur) ; retrait de l'ancienne copie après un upgrade/PROPER
