@@ -107,5 +107,8 @@ class TmdbBase:
     async def air_dates(self, tv_id):
         return dict.fromkeys(await self.episodes(tv_id))
 
+    async def moved_episodes(self, tv_id):
+        return {}
+
     async def get_details(self, media_type, tmdb_id):
         return None
