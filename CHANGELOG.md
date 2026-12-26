@@ -2,6 +2,17 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- Chantier 23 — compter les saisons comme les trackers (v0.24.0, spec
+  `docs/superpowers/specs/2026-12-26-chantier23-numerotation-saisons-design.md`) : *Dan Da Dan* était dit
+  complet avec 12 épisodes sur 24. TMDB n'a qu'une saison, les trackers deux : le pack « S01 » couvrait
+  tout et la S02, inconnue, était refusée.
+  - `TmdbClient.seasons` découpe une saison unique selon le groupe « saisons » de TMDB (`episode_groups`,
+    type 6), si chaque partie suit une coupure de 60 jours. 4 séries sur 150 en production, toutes des
+    animés. Aucune requête de plus pour les autres.
+  - Groupe illisible ⇒ dernier découpage connu, sinon saisons inconnues : revenir à une seule saison
+    ferait passer la S02 pour absente ou inutile.
+  - `moved_episodes` : un fichier `S01E13` compte comme `S02E01`, donc pas de second téléchargement.
+    `WantedSeries.grabbed` n'est pas traduit : il contenait les épisodes comptés à tort.
 - v0.23.2 — page Activité et heures :
   - Supprimer un torrent demande confirmation : « + Donnees » effaçait les fichiers au premier appui, sur
     une liste redessinée toutes les 3 s, donc des boutons qui bougent sous le doigt.

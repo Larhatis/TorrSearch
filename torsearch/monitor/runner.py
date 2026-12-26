@@ -638,7 +638,7 @@ def _history_episodes(series, records, now, window):
 
 
 async def _series_have(
-    series, jellyfin, owned_map, records, now, window, torrents=(),
+    series, jellyfin, owned_map, records, now, window, torrents=(), moved: dict[str, str] | None = None,
 ) -> set[str] | None:
     """Episodes considered already on hand, ``None`` when Jellyfin cannot tell.
 
@@ -646,12 +646,18 @@ async def _series_have(
     legacy grabs (recorded before timestamps existed) + transmission downloads.
     Without Jellyfin we combine series.grabbed, historic and transmission.
     (TorrSearch does not mount the disks: Jellyfin and Transmission are what sees the files.)
+
+    ``moved``: TMDB's own codes of renumbered episodes, for files named that way. Not applied to
+    ``series.grabbed``, where a "S01" pack once counted for the seasons TMDB had merged into it.
     """
+    def renumbered(keys: set[str]) -> set[str]:
+        return {(moved or {}).get(k, k) for k in keys}
+
     recent, historic = _history_episodes(series, records, now, window)
     tr_eps = _transmission_series_episodes(torrents, series.title, series.original_title, series.year)
 
     if jellyfin is None or not getattr(jellyfin, "enabled", False):
-        return set(series.grabbed) | set(series.skipped) | recent | historic | tr_eps
+        return set(series.grabbed) | historic | renumbered(set(series.skipped) | recent | tr_eps)
 
     present: set[str] = set()
     item_ids = await _jellyfin_series_items(jellyfin, series.tmdb_id)
@@ -663,7 +669,7 @@ async def _series_have(
             return None
         present |= found
     legacy = set(series.grabbed) - historic
-    return present | recent | legacy | tr_eps | set(series.skipped)
+    return legacy | renumbered(present | recent | tr_eps | set(series.skipped))
 
 
 def _mostly_skipped(title: str, skipped: set[str], wanted: set[str], aired: set[str]) -> bool:
@@ -683,6 +689,17 @@ async def _series_air_dates(series, tmdb) -> dict[str, str | None]:
         return dict(await tmdb.air_dates(series.tmdb_id))
     except Exception as exc:
         logger.warning("TMDB episodes for '%s' failed: %s", series.title, exc)
+        return {}
+
+
+async def _moved_episodes(series, tmdb) -> dict[str, str]:
+    """TMDB's own code of the episodes counted in another season (``TmdbClient.seasons``)."""
+    if tmdb is None or not getattr(tmdb, "enabled", False):
+        return {}
+    try:
+        return await tmdb.moved_episodes(series.tmdb_id)
+    except Exception as exc:
+        logger.warning("TMDB numbering for '%s' failed: %s", series.title, exc)
         return {}
 
 
@@ -720,6 +737,7 @@ async def run_series_cycle(config, series_library, search_service, transmission,
         profile = config.library.for_quality(series.quality)
         have = await _series_have(
             series, jellyfin, owned_map, records, now, window, torrents=torrents,
+            moved=await _moved_episodes(series, tmdb),
         )
         key = f"tv:{series.tmdb_id}"
         if have is None:

@@ -50,6 +50,64 @@ def pick_release_date(payload: dict) -> tuple[str, str] | None:
     return None
 
 
+_SEASONS_GROUP = 6  # TMDB episode group type "production": the seasons as they were made
+_SEASON_BREAK_DAYS = 60
+
+
+def _breaks(episodes: list[EpisodeInfo]) -> list[int]:
+    """Indexes of the episodes aired long after the one before: where a new season may start."""
+    return [
+        i for i in range(1, len(episodes))
+        if (before := episodes[i - 1].air_date) and (after := episodes[i].air_date)
+        and (date.fromisoformat(after) - date.fromisoformat(before)).days >= _SEASON_BREAK_DAYS
+    ]
+
+
+def _season_starts(episodes: list[EpisodeInfo], group: dict) -> list[int]:
+    """Where a published group cuts ``episodes`` (indexes), empty unless it fully agrees with them.
+
+    Its parts must follow one another from the first episode, each starting after a break in the
+    airing. A break after its last episode is one more season: groups are updated late.
+    """
+    numbers = [e.episode_number for e in episodes]
+    parts = []
+    for part in sorted(group.get("groups") or [], key=lambda g: g.get("order") or 0):
+        eps = part.get("episodes") or []
+        if eps and all(e.get("season_number") == 1 for e in eps):  # specials are listed too
+            parts.append(sorted(e.get("episode_number") or 0 for e in eps))
+    listed = [n for part in parts for n in part]
+    if len(parts) < 2 or listed != numbers[:len(listed)]:
+        return []
+    starts, position = [], 0
+    for part in parts[:-1]:
+        position += len(part)
+        starts.append(position)
+    breaks = _breaks(episodes)
+    if not set(starts) <= set(breaks):
+        return []
+    return starts + [i for i in breaks if i >= len(listed)]
+
+
+def _split(season: SeasonInfo, starts: list[int]) -> tuple[list[SeasonInfo], dict[str, str]]:
+    """``season`` cut at ``starts``, and the new code of each renumbered episode."""
+    seasons: list[SeasonInfo] = []
+    moved: dict[str, str] = {}
+    bounds = [0, *starts, len(season.episodes)]
+    for number, (start, end) in enumerate(zip(bounds, bounds[1:], strict=False), 1):
+        episodes = []
+        for position, ep in enumerate(season.episodes[start:end], 1):
+            code = ep.code if number == 1 else f"S{number:02d}E{position:02d}"
+            if number > 1:
+                moved[ep.code] = code
+                ep = ep.model_copy(update={"season_number": number, "episode_number": position, "code": code})
+            episodes.append(ep)
+        seasons.append(season.model_copy(update={
+            "season_number": number, "name": f"Saison {number}", "episode_count": len(episodes),
+            "episodes": episodes,
+        }))
+    return seasons, moved
+
+
 _MIN_VOTES = 10  # below, an average says nothing
 _AD_PLAN = re.compile(r"( Standard| Basic)? with Ads$", re.IGNORECASE)
 _YOUTUBE_KEY = re.compile(r"[\w-]{6,20}", re.ASCII)
@@ -124,6 +182,7 @@ class TmdbClient:
         self._clock = clock
         self._episode_cache: dict[int, tuple[float, set[str]]] = {}
         self._seasons_cache: dict[int, tuple[float, list[SeasonInfo]]] = {}
+        self._moved: dict[int, dict[str, str]] = {}
         self._release_cache: dict[int, tuple[float, tuple[str, str] | None]] = {}
         self._genre_cache: dict[str, list[tuple[int, str]]] = {}
 
@@ -307,17 +366,53 @@ class TmdbClient:
             return False, f"Erreur réseau : {redact(str(exc))}."
 
     async def seasons(self, tv_id: int) -> list[SeasonInfo]:
-        """Fetch structured seasons and episodes for a TV series from TMDB."""
+        """Seasons and episodes of a series, numbered as the trackers do.
+
+        TMDB keeps some shows (anime mostly) in one season where everyone else counts several:
+        "S01" would then stand for the whole show. Those are split (``_season_starts``).
+        """
         if not self.enabled:
             return []
         cached = self._seasons_cache.get(tv_id)
         if cached is not None and cached[0] > self._clock():
             return cached[1]
         result, complete = await self._fetch_seasons(tv_id)
+        if complete and len(result) == 1 and result[0].season_number == 1 and _breaks(result[0].episodes):
+            starts = await self._published_starts(tv_id, result[0].episodes)
+            if starts is None:
+                # Back to one season, the second would be hidden and its files unknown: keep the last answer.
+                return cached[1] if cached is not None else []
+            self._moved.pop(tv_id, None)
+            if starts:
+                result, self._moved[tv_id] = _split(result[0], starts)
         # A season that failed to load must not hide its episodes for hours (surveillance).
         if result and complete:
             self._seasons_cache[tv_id] = (self._clock() + self._episode_cache_seconds, result)
         return result
+
+    async def moved_episodes(self, tv_id: int) -> dict[str, str]:
+        """TMDB's own code of each episode ``seasons`` renumbers (``{"S01E13": "S02E01"}``)."""
+        await self.seasons(tv_id)
+        return dict(self._moved.get(tv_id, {}))
+
+    async def _published_starts(self, tv_id: int, episodes: list[EpisodeInfo]) -> list[int] | None:
+        """Where TMDB's "seasons" episode group cuts the only season; ``None`` when unreadable."""
+        params = {"api_key": self._api_key}
+        try:
+            listing = await self._client.get(f"{_TV_URL}/{tv_id}/episode_groups", params=params)
+            listing.raise_for_status()
+            for found in listing.json().get("results") or []:
+                if found.get("type") != _SEASONS_GROUP or (found.get("group_count") or 0) < 2:
+                    continue
+                response = await self._client.get(f"{_TV_URL}/episode_group/{found['id']}", params=params)
+                response.raise_for_status()
+                starts = _season_starts(episodes, response.json())
+                if starts:
+                    return starts
+            return []
+        except Exception as exc:  # resilience
+            logger.warning("TMDB episode groups for %s failed: %s", tv_id, redact(str(exc)))
+            return None
 
     async def _fetch_seasons(self, tv_id: int) -> tuple[list[SeasonInfo], bool]:
         """Seasons with their episodes, and whether every season loaded."""
