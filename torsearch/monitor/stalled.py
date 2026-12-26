@@ -7,7 +7,8 @@ from torsearch.library.episodes import parse_episodes
 from torsearch.models import as_utc
 from torsearch.monitor.grabs import AUTO
 from torsearch.monitor.history import MonitorRecord
-from torsearch.search.decision import wants_better_language
+from torsearch.parser.release import parse_release
+from torsearch.search.decision import is_better_language, wants_better_language
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +258,6 @@ def _unmark_purged(t, record, library, series_library, history=None, now: dateti
                 library.unmark_grabbed(m.tmdb_id)
                 break
     if series_library is not None:
-        from torsearch.parser.release import parse_release
         from torsearch.search.matcher import match_media_title
 
         rel = parse_release(t.name)
@@ -268,7 +268,7 @@ def _unmark_purged(t, record, library, series_library, history=None, now: dateti
 
 
 def _earlier_movie_grab(history, movie, purged_title: str, now: datetime) -> MonitorRecord | None:
-    """The VOSTFR copy a purged French replacement of ``movie`` was meant to supersede, if any."""
+    """The VOSTFR or VFQ copy a purged French replacement of ``movie`` was meant to supersede, if any."""
     if history is None:
         return None
     search = f"{movie.title} ({movie.year})"
@@ -279,7 +279,8 @@ def _earlier_movie_grab(history, movie, purged_title: str, now: datetime) -> Mon
         return None
     at = as_utc(latest.at)
     # Only the copy a French replacement was meant to supersede: an older failed grab is not "there".
-    return latest if wants_better_language(latest.title, at, now) else None
+    replaced = is_better_language(parse_release(purged_title), parse_release(latest.title))
+    return latest if replaced and wants_better_language(latest.title, at, now) else None
 
 
 def _same_title(a: str | None, b: str | None) -> bool:
