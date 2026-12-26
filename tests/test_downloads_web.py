@@ -242,3 +242,14 @@ def test_downloads_list_never_triggers_jellyfin_scans():
     resp = _client(FakeTransmission(torrents), jellyfin=jelly).get("/downloads/list")
     assert resp.status_code == 200
     assert jelly.refreshed is False
+
+
+def test_every_deletion_asks_for_confirmation():
+    fake = FakeTransmission([_ti(id=5, name='X "2024" & Co', info_hash="abc")])
+    html = _client(fake).get("/downloads/list").text
+    buttons = [b for b in html.split("<button")[1:] if "/delete" in b.split(">")[0]]
+    assert len(buttons) == 2
+    for button in buttons:
+        assert 'hx-confirm="' in button and "X &#34;2024&#34; &amp; Co" in button.split("</button>")[0]
+    assert "Les fichiers restent" in buttons[0]
+    assert "definitif" in buttons[1]
