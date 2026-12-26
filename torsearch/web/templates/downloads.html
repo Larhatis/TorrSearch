@@ -20,5 +20,12 @@
     </button>
   </div>
 </div>
-<div id="downloads-list" hx-get="/downloads/list" hx-trigger="load, every 3s" hx-swap="outerHTML"></div>
+<!-- Outside the list, which is redrawn every 3 s: typing keeps the focus. -->
+<label class="mb-4 flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 focus-within:border-emerald-500/50">
+  <i class="ti ti-search text-slate-400"></i>
+  <input type="search" name="q" autocomplete="off" placeholder="Chercher un torrent" aria-label="Chercher un torrent"
+         hx-get="/downloads/list?filter=all" hx-trigger="input changed delay:300ms" hx-target="#downloads-list" hx-swap="outerHTML" hx-sync="#downloads-list:replace"
+         class="w-full bg-transparent text-base sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none">
+</label>
+<div id="downloads-list" hx-get="/downloads/list?filter=downloading" hx-trigger="load, every 3s" hx-swap="outerHTML"></div>
 {% endblock %}

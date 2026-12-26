@@ -15,7 +15,7 @@
     <input type="hidden" name="client_id" value="{{ grant.client_id }}">
     <span class="min-w-0 break-words font-medium">{{ grant.client_name }}</span>
     <span class="rounded bg-slate-700 px-2 py-0.5 text-xs">{{ grant.username }}</span>
-    <span class="text-xs text-slate-500">{{ grant.granted_at.strftime("%d/%m/%Y") }}</span>
+    <span class="text-xs text-slate-500">{{ grant.granted_at | local("%d/%m/%Y") }}</span>
     <span class="hidden sm:block sm:ml-auto"></span>
     <button type="submit" class="rounded bg-red-700 px-2 py-1 text-xs">Revoquer</button>
   </form>
