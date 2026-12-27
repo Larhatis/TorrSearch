@@ -143,7 +143,7 @@ rpds-py==2026.9.1
     #   referencing
 ruff==0.17.8
     # via torsearch (pyproject.toml)
-sse-starlette==3.7.0
+sse-starlette==4.0.1
     # via mcp
 starlette==1.10.0
     # via
