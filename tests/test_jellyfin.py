@@ -502,3 +502,17 @@ async def test_calls_share_one_connection():
         await client._client.aclose()
         server.close()
     assert opened == 1
+
+
+async def test_movie_files_give_paths_and_tmdb_ids():
+    c = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    rows = {"Items": [{"Id": "m", "Type": "Movie", "Name": "Dune", "Path": "/media/a.mkv",
+                       "ProviderIds": {"Tmdb": "438631"}, "MediaSources": [{"Path": "/media/b.mkv", "Size": 5}]}]}
+    with respx.mock:
+        route = respx.get("http://jelly/Items").mock(return_value=httpx.Response(200, json=rows))
+        [film] = await c.movie_files() or []
+        assert (film.tmdb_id, film.paths) == ("438631", ("/media/a.mkv", "/media/b.mkv"))
+        assert route.calls.last.request.url.params["CollapseBoxSetItems"] == "false"
+        route.mock(return_value=httpx.Response(500))
+        assert await c.movie_files() is None
+    assert await JellyfinClient(JellyfinConfig()).movie_files() == []

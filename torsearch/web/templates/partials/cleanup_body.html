@@ -31,6 +31,7 @@
                 <span class="text-slate-500">{{ c.resolution }} · {{ c.language }} · {{ c.torrent.size_formatted }} · {{ c.torrent.percent | round(0) | int }} %
                   {%- if c.torrent.error_string %} · <span class="text-amber-300">en erreur</span>{% endif %}
                   {%- if c.shares_files %} · <span class="text-amber-300">fichiers partages avec une autre copie : non supprimable ici</span>
+                  {%- elif c.by_id_only %} · <span class="text-amber-300">Meme film selon Jellyfin, sous un autre titre : verifie avant de cocher</span>
                   {%- elif not c.remove %} · <span class="text-emerald-400">gardee</span>{% endif %}</span>
               </span>
             </label>

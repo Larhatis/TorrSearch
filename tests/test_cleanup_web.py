@@ -89,3 +89,31 @@ def test_cleanup_is_admin_only(tmp_path):
     assert client.get("/downloads/cleanup").status_code == 403
     assert client.post("/downloads/cleanup/duplicates", data={"remove": ["h453"]}).status_code == 403
     assert tx.removed == []
+
+
+def test_page_asks_jellyfin_to_tell_the_same_movie_under_two_titles():
+    from fakes import JellyfinBase
+
+    from torsearch.jellyfin.client import LibraryFile
+
+    films = [_t(1, "No.Other.Choice.2025.MULTi.VFQ.1080p.WEB-X.mkv"),
+             _t(2, "Aucun.Autre.Choix.2025.MULTi.VFF.2160p.WEB-X.mkv")]
+    for t in films:
+        t.download_dir = "/downloads/Films"
+
+    class Jelly(JellyfinBase):
+        files = [LibraryFile(id=t.name, kind="movie", name="x", paths=(f"/media/Films/{t.name}",), tmdb_id="9")
+                 for t in films]
+
+        async def movie_files(self):
+            return self.files
+
+    client, tx = _client(films)
+    client.app.state.ctx.jellyfin = jelly = Jelly()
+    html = client.get("/downloads/cleanup").text
+    assert 'name="remove" value="h1"' in html and 'value="h1" checked' not in html
+    assert "Meme film selon Jellyfin" in html
+    client.post("/downloads/cleanup/duplicates", data={"remove": ["h1"]})
+    assert tx.removed == [(1, True)]
+    jelly.files = None  # Jellyfin does not answer: the page still works, by title only
+    assert client.get("/downloads/cleanup").status_code == 200

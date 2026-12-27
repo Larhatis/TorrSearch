@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from torsearch.library.cleanup import error_groups, find_duplicates, removal_is_safe
+from torsearch.jellyfin.client import LibraryFile
+from torsearch.library.cleanup import error_groups, find_duplicates, removal_is_safe, works_by_hash
 from torsearch.transmission.client import TorrentInfo
 
 
@@ -121,3 +122,55 @@ def test_episode_stored_inside_the_kept_pack_folder_is_never_proposed():
     group = _groups(torrents)[0]
     assert group.removable == []
     assert removal_is_safe(group, {"h2"}) is not None
+
+
+# --- the same movie under its French and its original title (joined by Jellyfin's TMDB id) ---
+
+def _film(id, name, folder="/downloads/Films", **kw):
+    t = _t(id, name, 1_000_000_000, **kw)
+    t.download_dir, t.info_hash = folder, f"h{id}"
+    return t
+
+
+def _file(tmdb_id, *paths):
+    return LibraryFile(id=paths[0], kind="movie", name="x", paths=paths, tmdb_id=tmdb_id)
+
+
+VFQ = _film(1, "No.Other.Choice.2025.MULTi.VFQ.1080p.WEB-DL.H265-Slay3R.mkv")
+VFF = _film(2, "Aucun.Autre.Choix.2025.MULTi.VFF.2160p.BluRay.x265-Katairi.mkv", "/downloads/Films/Aucun Autre Choix")
+FILES = [_file("639988", f"/media/Films/{VFQ.name}"), _file("639988", f"/media/Films/Aucun Autre Choix/{VFF.name}")]
+
+
+def test_same_movie_under_two_titles_is_shown_but_never_ticked():
+    assert find_duplicates([VFQ, VFF]) == []
+    [group] = find_duplicates([VFQ, VFF], works_by_hash([VFQ, VFF], FILES))
+    assert [c.torrent.id for c in group.items] == [2, 1]  # best first
+    # Jellyfin may have mistaken a movie for another, and removing deletes the files.
+    assert group.removable == [] and [c.by_id_only for c in group.items] == [False, True]
+    assert removal_is_safe(group, {"h1"}) is None
+    assert removal_is_safe(group, {"h1", "h2"})
+
+
+def test_same_title_stays_ticked_next_to_another_title():
+    twin = _film(3, "Aucun.Autre.Choix.2025.MULTi.VFF.1080p.WEB-X.mkv")
+    files = [*FILES, _file("639988", f"/media/Films/{twin.name}")]
+    [group] = find_duplicates([VFQ, VFF, twin], works_by_hash([VFQ, VFF, twin], files))
+    assert [c.torrent.id for c in group.removable] == [3]
+
+
+def test_movies_are_not_joined_without_a_sure_identity():
+    other = _film(4, "Autre.Film.1998.MULTi.1080p.BluRay-X.mkv")
+    cut = _film(5, "Aucun.Autre.Choix.2025.Extended.MULTi.VFF.2160p-X.mkv")
+    saga = _film(6, "Some.Saga.2025.MULTi.1080p-X")
+    double = _film(7, "Deux.Films.2025.MULTi.1080p-X")
+    torrents = [VFF, other, cut, saga, double]
+    files = [FILES[1], *(_file("639988", f"/media/Films/{t.name}") for t in (other, cut)),
+             _file("639988", f"/media/Films/{saga.name}/a.mkv"),
+             _file("639988", f"/media/Films/{double.name}/a.mkv"), _file("7", f"/media/Films/{double.name}/b.mkv")]
+    # Years apart, another cut, a saga, a torrent holding two movies: left alone.
+    assert find_duplicates(torrents, works_by_hash(torrents, files)) == []
+
+
+def test_a_file_elsewhere_with_the_same_name_gives_no_identity():
+    assert works_by_hash([VFQ], [_file("639988", f"/media/Autre/{VFQ.name}")]) == {}
+    assert works_by_hash([VFQ], [_file("", f"/media/Films/{VFQ.name}")]) == {}

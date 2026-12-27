@@ -5,7 +5,7 @@ import logging
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 
-from torsearch.library.cleanup import error_groups, find_duplicates, removal_is_safe
+from torsearch.library.cleanup import error_groups, find_duplicates, removal_is_safe, works_by_hash
 from torsearch.library.watched import WatchedWork, build_watched
 from torsearch.redact import redact
 from torsearch.web.templating import templates
@@ -19,11 +19,17 @@ async def _torrents(request: Request):
     return await request.app.state.ctx.transmission.list_torrents()
 
 
+async def _duplicates(request: Request, torrents):
+    jellyfin = request.app.state.ctx.jellyfin
+    files = await jellyfin.movie_files() if jellyfin is not None else None
+    return find_duplicates(torrents, works_by_hash(torrents, files or []))
+
+
 async def _render(request: Request, page: bool = False, notice: str | None = None, error: str | None = None):
     groups, errors = [], []
     try:
         torrents = await _torrents(request)
-        groups, errors = find_duplicates(torrents), error_groups(torrents)
+        groups, errors = await _duplicates(request, torrents), error_groups(torrents)
     except Exception as exc:
         error = f"Transmission injoignable : {redact(str(exc))}"
     data = {"groups": groups, "errors": errors, "notice": notice, "error": error}
@@ -44,7 +50,7 @@ async def remove_duplicates(request: Request, remove: list[str] = Form(default=[
     """
     wanted = {h.lower() for h in remove if h}
     try:
-        groups = find_duplicates(await _torrents(request))
+        groups = await _duplicates(request, await _torrents(request))
     except Exception as exc:
         return await _render(request, error=f"Transmission injoignable : {redact(str(exc))}")
     targets = []

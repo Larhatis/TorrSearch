@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from dataclasses import dataclass, field
 
+from torsearch.jellyfin.client import LibraryFile
+from torsearch.library.watched import holds
 from torsearch.parser.release import ParsedRelease, parse_release
 from torsearch.redact import redact
 from torsearch.search.decision import _get_lang_tier
@@ -30,6 +33,8 @@ class Copy:
     parsed: ParsedRelease
     remove: bool = False  # proposed for removal
     shares_files: bool = False  # same name as another copy: files probably shared on disk
+    key: str = ""  # title, year and cut read from the name
+    by_id_only: bool = False  # a copy for Jellyfin only (another title): never proposed
 
     @property
     def usable(self) -> bool:
@@ -111,22 +116,63 @@ def _identity(t: TorrentInfo) -> tuple[str, ParsedRelease] | None:
     return ("tv|" if p.episodes else "movie|") + key, p
 
 
-def find_duplicates(torrents: list[TorrentInfo]) -> list[DuplicateGroup]:
+def works_by_hash(torrents: list[TorrentInfo], files: list[LibraryFile]) -> dict[str, str]:
+    """Info hash -> TMDB id of the movie Jellyfin sees in it; a torrent holding several is left out."""
+    by_name: dict[str, list[TorrentInfo]] = defaultdict(list)
+    for t in torrents:
+        by_name[t.name].append(t)
+    found: dict[str, set[str]] = defaultdict(set)
+    for f in files:
+        for path in f.paths:
+            for t in (t for part in set(path.split("/")) for t in by_name.get(part, ())):
+                if t.info_hash and holds(t, path):
+                    found[t.info_hash].add(f.tmdb_id)
+    return {info_hash: next(iter(ids)) for info_hash, ids in found.items() if len(ids) == 1 and "" not in ids}
+
+
+def _join_titles(by_key: dict[str, list[Copy]], works: dict[str, str]) -> list[list[Copy]]:
+    """The copies of each title, those of one movie under two titles put together.
+
+    Same TMDB id, same cut and a release year at most one apart: Jellyfin may be mistaken.
+    """
+    keys = list(by_key)
+    parent = list(range(len(keys)))
+    seen: dict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)
+    for i, key in enumerate(keys):
+        if not key.startswith("movie|"):
+            continue
+        for c in by_key[key]:
+            work, year = works.get(c.torrent.info_hash), c.parsed.year
+            if work is None or year is None:
+                continue
+            same = seen[(work, key.rsplit("|", 1)[1])]
+            for other, other_year in same:
+                if abs(year - other_year) <= 1:
+                    parent[_root(parent, i)] = _root(parent, other)
+            same.append((i, year))
+    joined: dict[int, list[Copy]] = defaultdict(list)
+    for i, key in enumerate(keys):
+        joined[_root(parent, i)].extend(by_key[key])
+    return list(joined.values())
+
+
+def find_duplicates(torrents: list[TorrentInfo], works: dict[str, str] | None = None) -> list[DuplicateGroup]:
     """Groups of torrents holding the same movie or the same episodes.
 
     Conservative by design, since removal deletes files: same title, same year, same cut;
     partial packs, collections and bonus content are left out. Only complete copies without
     error can make another copy removable, a pack is preferred to the episodes it holds,
     and a copy sharing its name with another is never proposed (same files on disk).
+    ``works`` (see ``works_by_hash``) also shows a movie present under two titles, unticked.
     """
     by_key: dict[str, list[Copy]] = {}
     for t in torrents:
         ident = _identity(t)
         if ident is not None:
-            by_key.setdefault(ident[0], []).append(Copy(t, ident[1]))
+            by_key.setdefault(ident[0], []).append(Copy(t, ident[1], key=ident[0]))
 
     groups: list[DuplicateGroup] = []
-    for copies in by_key.values():
+    for copies in _join_titles(by_key, works or {}):
         if len(copies) < 2:
             continue
         parent = list(range(len(copies)))
@@ -152,6 +198,8 @@ def _build_group(members: list[Copy]) -> DuplicateGroup:
         covered = all(_covered(u, kept) for u in units(c.parsed))
         if covered and any(_same_files(c, k) for k in kept_copies):
             c.shares_files = True  # never proposed: deleting would wipe the kept copy's files
+        elif covered and not any(k.key == c.key for k in kept_copies):
+            c.by_id_only = True
         elif covered:
             c.remove = True
         elif c.usable:

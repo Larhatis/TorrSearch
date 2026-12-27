@@ -450,6 +450,23 @@ class JellyfinClient:
             started={name: {it["Id"] for it in rows} for name, rows in zip(names, seen[1::2], strict=True)},
         )
 
+    async def movie_files(self) -> list[LibraryFile] | None:
+        """Every movie file with its TMDB id, or ``None`` when Jellyfin cannot answer."""
+        if not self.enabled:
+            return []
+        try:
+            response = await self._client.get(
+                f"{self._url}/Items",
+                params={**_LISTING, "IncludeItemTypes": "Movie", "EnableImages": "false", "EnableUserData": "false",
+                        "Fields": "Path,MediaSources,ProviderIds", "Limit": "10000"},
+                headers=self._auth(),
+            )
+            response.raise_for_status()
+            return _parse_files(response.json()["Items"])
+        except Exception as exc:
+            logger.warning("Jellyfin movie files unavailable: %s", redact(str(exc)))
+            return None
+
     async def library_folders(self) -> list[tuple[str, str | None, list[str]]]:
         """Libraries as ``(name, collection type, folder paths seen by Jellyfin)``."""
         response = await self._client.get(f"{self._url}/Library/VirtualFolders", headers=self._auth())
