@@ -16,6 +16,9 @@ logger = logging.getLogger(__name__)
 
 # Jellyfin also returns its collections (BoxSet), whatever IncludeItemTypes asks for.
 _MEDIA_TYPES = {"Movie": "movie", "Series": "tv"}
+# Every listing of works. Without the second one Jellyfin answers with a collection *instead of*
+# the movies it holds, which then look missing.
+_LISTING = {"Recursive": "true", "CollapseBoxSetItems": "false"}
 
 
 @dataclass(frozen=True)
@@ -153,7 +156,7 @@ class JellyfinClient:
         response = await self._client.get(
             f"{self._url}/Items",
             params={
-                "Recursive": "true",
+                **_LISTING,
                 "IncludeItemTypes": "Movie,Series",
                 "Fields": "ProviderIds,ProductionYear,OriginalTitle",
                 "Limit": "10000",
@@ -207,7 +210,7 @@ class JellyfinClient:
                 user_id = await self._counting_user()
                 response = await self._client.get(
                     f"{self._url}/Users/{user_id}/Items" if user_id else f"{self._url}/Items",
-                    params={"Recursive": "true", "IncludeItemTypes": "Series", "Limit": "10000",
+                    params={**_LISTING, "IncludeItemTypes": "Series", "Limit": "10000",
                             "Fields": "ProviderIds,Path,RecursiveItemCount,OriginalTitle,ProductionYear"},
                     headers=self._auth(),
                 )
@@ -246,7 +249,7 @@ class JellyfinClient:
             response = await self._client.get(
                 f"{self._url}/Items",
                 params={
-                    "Recursive": "true",
+                    **_LISTING,
                     "IncludeItemTypes": "Movie,Series",
                     "searchTerm": term.strip(),
                     "Fields": "ProviderIds,ProductionYear,OriginalTitle",
@@ -427,7 +430,7 @@ class JellyfinClient:
             async with slots:
                 answer = await self._client.get(
                     f"{self._url}/Users/{user_id}/Items",
-                    params={"Recursive": "true", "IncludeItemTypes": kinds, "EnableImages": "false",
+                    params={**_LISTING, "IncludeItemTypes": kinds, "EnableImages": "false",
                             "Limit": "100000", **params},
                     headers=self._auth(), timeout=60.0,  # the whole library takes several seconds
                 )

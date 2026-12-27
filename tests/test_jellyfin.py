@@ -460,6 +460,26 @@ async def test_jellyfin_collections_are_not_series():
         assert "box" not in [i.id for i in await c.search_items("dune")]
 
 
+async def test_movies_of_a_collection_are_listed():
+    # Jellyfin answers with the collection *instead of* its movies unless told not to: 125 movies
+    # of a real library were invisible (shown as missing, hence ready to be downloaded again).
+    def answer(request):
+        if request.url.path == "/Users":
+            return httpx.Response(200, json=[{"Id": "u", "Name": "ann", "Policy": {"EnableAllFolders": True}}])
+        assert request.url.params.get("CollapseBoxSetItems") == "false", str(request.url)
+        return httpx.Response(200, json=SAMPLE)
+
+    c = JellyfinClient(JellyfinConfig(url="http://jelly", api_key="K"))
+    with respx.mock:
+        route = respx.get(url__startswith="http://jelly/").mock(side_effect=answer)
+        assert "movie:438631" in await c.owned()
+        await c.search_items("dune")
+        await c.series_list()
+        await c.watched()
+        asked = {call.request.url.params.get("IncludeItemTypes") for call in route.calls}
+    assert {"Movie,Series", "Series", "Movie,Series,Episode"} <= asked
+
+
 async def test_calls_share_one_connection():
     opened = 0
 

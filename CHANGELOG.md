@@ -2,6 +2,9 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- v0.27.1 — films rangés dans une collection Jellyfin : Jellyfin répondait par la collection à la place de ses
+  films, et l'app les croyait absents (125 films sur 470 en production). Découvrir, « Compléter », la
+  surveillance et la page « déjà vus » du Ménage les voient maintenant (`CollapseBoxSetItems=false`).
 - Chantier 26 — la VFF avant la VFQ (v0.27.0, spec
   `docs/superpowers/specs/2026-12-27-chantier26-vff-avant-vfq-design.md`) : « MULTi.VFQ » était lu « multi »,
   donc à égalité avec la VFF et jamais remplacé ; 17 films en production étaient en VFQ.
