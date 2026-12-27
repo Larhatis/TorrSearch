@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.27.0)
+## 2. État actuel (v0.27.1)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -145,6 +145,8 @@ partiel renvoyé et injecté par HTMX. La surveillance tourne dans la même bouc
 
 ## 7. Pièges connus
 
+- **Collections Jellyfin** : `/Items` répond par la collection *à la place* de ses films, sauf avec
+  `CollapseBoxSetItems=false`. Toute liste de films ou de séries passe par `_LISTING` (`jellyfin/client.py`).
 - **Jellyfin 12** n'accepte plus `?api_key=` : utiliser l'en-tête
   `Authorization: MediaBrowser Token="…"` (déjà fait, ne pas revenir en arrière).
 - Beaucoup de trackers attendent leur **clé API** (page de profil), **pas la passkey** ; l'URL
