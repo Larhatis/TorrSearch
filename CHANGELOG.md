@@ -2,6 +2,10 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- v0.27.2 — doublons sous deux titres : le Ménage comparait les noms de fichiers et ratait un film présent sous
+  son titre français et son titre original. Il les réunit par l'identifiant TMDB que Jellyfin donne à chaque
+  fichier (même montage, un an d'écart au plus). Jellyfin peut se tromper de film : ces copies sont montrées
+  mais jamais cochées d'avance. Sans réponse de Jellyfin, la page compare les titres comme avant.
 - v0.27.1 — films rangés dans une collection Jellyfin : Jellyfin répondait par la collection à la place de ses
   films, et l'app les croyait absents (125 films sur 470 en production). Découvrir, « Compléter », la
   surveillance et la page « déjà vus » du Ménage les voient maintenant (`CollapseBoxSetItems=false`).

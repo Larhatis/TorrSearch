@@ -91,6 +91,9 @@ class JellyfinBase:
 
         return WatchReport(files=[])
 
+    async def movie_files(self):
+        return []
+
     async def library_folders(self):
         return []
 
