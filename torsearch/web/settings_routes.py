@@ -123,7 +123,7 @@ async def settings_page(request: Request, restored: bool = False):
             "tmdb_from_env": bool(os.environ.get("TMDB_API_KEY")),
             **_blacklist_context(request),
             **_claude_context(request),
-            **_copies_context(request),
+            **await run_in_threadpool(_copies_context, request),
         }
     )
 
@@ -477,7 +477,7 @@ async def settings_backup(request: Request):
 
 
 @settings_router.get("/settings/backup/auto/{name}")
-async def download_copy(request: Request, name: str):
+def download_copy(request: Request, name: str):  # not async: reads the disk
     auto = getattr(request.app.state, "auto_backup", None)
     path = auto.path(name) if auto is not None else None
     if path is None:
@@ -519,7 +519,8 @@ async def settings_restore(request: Request, backup: UploadFile | None = File(No
         return refused("base indisponible.")
     source: UploadFile | Path
     if copy_name:
-        found = state.auto_backup.path(copy_name) if state.auto_backup is not None else None
+        auto = state.auto_backup
+        found = await run_in_threadpool(auto.path, copy_name) if auto is not None else None
         if found is None:
             return refused("cette copie n'existe plus.")
         source = found

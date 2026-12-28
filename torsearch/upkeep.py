@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 CHECK_SECONDS = 600.0
 SCAN_EVERY = timedelta(days=7)
+SCAN_AGAIN = timedelta(days=1)  # when some works could not be checked
 SCAN_RETRY = timedelta(hours=6)  # a failed scan may have asked TMDB about every movie
 
 
@@ -41,18 +42,20 @@ class Upkeep:
         self._scan_library(now)
 
     async def _back_up(self, now: datetime) -> None:
-        if not self.backup.due(now.date()):
+        # In a thread, like the copy: the folder may be on a disk slow to answer.
+        if not await asyncio.to_thread(self.backup.due, now.date()):
             return
         try:
             path = await asyncio.to_thread(self.backup.run, now)
         except (OSError, sqlite3.Error, BackupError) as exc:
             self.backup.error = str(exc) or type(exc).__name__
             logger.warning("Sauvegarde automatique impossible dans %s : %s", self.backup.folder, self.backup.error)
+            advice = "" if isinstance(exc, BackupError) else (
+                f" Verifie le dossier {self.backup.folder} : place libre et droits d'ecriture.")
             if self._backup_notice.allow(now.date()):
                 await self._notifier.notify_message(
                     self._ctx.config.notifications, "TorrSearch - sauvegarde impossible",
-                    f"La sauvegarde automatique a echoue ({self.backup.error}). Verifie le dossier "
-                    f"{self.backup.folder} : place libre et droits d'ecriture.")
+                    f"La sauvegarde automatique a echoue : {self.backup.error.rstrip('.')}.{advice}")
             return
         self.backup.error = ""
         logger.info("Sauvegarde automatique : %s", path)
@@ -62,7 +65,7 @@ class Upkeep:
         if not (jellyfin.enabled and tmdb.enabled):
             return
         report = self._completion.report()
-        if report is not None and now - report.at < SCAN_EVERY:
+        if report is not None and now - report.at < (SCAN_AGAIN if report.failed else SCAN_EVERY):
             return
         if self._scan_tried_at is not None and now - self._scan_tried_at < SCAN_RETRY:
             return

@@ -80,6 +80,13 @@ def test_a_bad_copy_never_pushes_a_good_one_out(tmp_path, monkeypatch):
     assert len(list((tmp_path / "copies").iterdir())) == KEEP
 
 
+def test_a_clock_in_the_past_does_not_undo_the_copy(tmp_path):
+    _, backup = _backup(tmp_path)
+    for n in range(KEEP):
+        backup.run(NOW + timedelta(days=n))
+    assert backup.run(datetime(2020, 1, 1)).exists()
+
+
 def test_an_app_never_configured_has_nothing_to_save(tmp_path):
     assert not _backup(tmp_path, configured=False)[1].due(NOW.date())
 

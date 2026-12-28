@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -30,12 +31,12 @@ class Ctx(CtxBase):
         self.config, self.jellyfin, self.tmdb = Config(), JellyfinBase(), TmdbBase()
 
 
-def _setup(tmp_path, report_age: timedelta | None = None):
+def _setup(tmp_path, report_age: timedelta | None = None, failed: int = 0):
     db = Database(tmp_path / "t.db")
     db.collection("settings").upsert("config", {})
     completion = LibraryCompletion(db.collection("completion"), db.collection("movie_sagas"))
     if report_age is not None:
-        report = CompletionReport(at=NOW - report_age)
+        report = CompletionReport(at=NOW - report_age, failed=failed)
         db.collection("completion").upsert("report", report.model_dump(mode="json"))
     scans: list[set] = []
     completion.start = lambda j, t, followed=(), now=None: scans.append(set(followed)) or True  # type: ignore
@@ -115,3 +116,28 @@ async def test_the_loop_survives_an_error_and_stops(tmp_path, monkeypatch):
     seen = ticks
     await asyncio.sleep(0.01)
     assert seen > 1 and ticks == seen
+
+
+async def test_a_partial_result_is_completed_the_next_day(tmp_path):
+    upkeep, _, scans, *_ = _setup(tmp_path, report_age=timedelta(hours=23), failed=3)
+    await upkeep.tick(NOW)
+    assert scans == []
+    await upkeep.tick(NOW + timedelta(hours=1))
+    assert len(scans) == 1
+
+
+async def test_unreadable_data_is_not_blamed_on_the_disk(tmp_path):
+    upkeep, backup, _, _, notifier = _setup(tmp_path)
+    backup._db.collection("movies").upsert("1", {"title": "sans id"})
+    await upkeep.tick(NOW)
+    [(_, body)] = notifier.sent
+    assert "movies" in body and "droits" not in body
+
+
+async def test_a_slow_disk_does_not_freeze_the_app(tmp_path, monkeypatch):
+    upkeep, backup, *_ = _setup(tmp_path)
+    monkeypatch.setattr(backup, "due", lambda today: time.sleep(0.3) or False)
+    tick = asyncio.create_task(upkeep.tick(NOW))
+    await asyncio.sleep(0.01)
+    assert not tick.done()  # the loop runs while the folder is read
+    await tick

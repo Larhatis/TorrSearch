@@ -32,7 +32,7 @@ comptes, notifications, panneau d'état, connecteur Claude (éteint par défaut)
 et surtout *pourquoi* (souvent un incident de production). Y chercher le nom du module avant de le
 modifier ; y ajouter une entrée à chaque version, pas ici.
 
-Qualité : **1341 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1346 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -206,5 +206,6 @@ Chantiers terminés : voir CHANGELOG.md.
 - Icône sur l'écran d'accueil du téléphone et favicon : terminé en v0.21.0.
 - Menu simplifié (4 pages + « Menu », identique sur ordinateur et téléphone) : terminé en v0.26.0.
 
-**Petits chantiers** : retrait de l'ancienne copie après un upgrade/PROPER
+**Petits chantiers** : notification personnelle
+du demandeur (canal par utilisateur) ; retrait de l'ancienne copie après un upgrade/PROPER
 terminé (peu utile tant que les upgrades sont désactivés).

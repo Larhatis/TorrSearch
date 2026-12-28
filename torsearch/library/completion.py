@@ -132,7 +132,8 @@ async def scan(jellyfin, tmdb, followed: AnyCollection[int] = (), saga_id=None,
     report.series.sort(key=lambda g: g.newest or "", reverse=True)
     report.renumbered.sort()
 
-    if report.failed and report.failed >= len(owned_ids) + len(shows):
+    # Saga ids come from the cache: in an outage, the sagas fail, not each of their movies.
+    if report.failed and report.failed >= found.count(None) + len(saga_ids) + len(shows):
         raise ScanFailed("TMDB ou Jellyfin ne repond pas.")
     return report
 

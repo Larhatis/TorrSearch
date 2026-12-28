@@ -248,3 +248,13 @@ async def test_the_newest_sequel_comes_first():
     assert [(s.name, s.newest) for s in report.sagas] == [
         ("Dune - Saga", "2024-06-01"), ("Ancienne", "1983-06-01"), ("Avant", None)]
     assert [(g.show.tmdb_id, g.newest) for g in report.series] == [(9, "2026-03-01"), (8, "2020-01-01"), (7, None)]
+
+
+async def test_a_tmdb_outage_keeps_the_last_result_even_with_known_sagas(tmp_path):
+    completion = _completion(tmp_path)
+    jelly = Jelly([_film(1), _film(2), _film(5, "Seul", 1999), _show(7)], {"t7": _eps(1, 1)})
+    parts = ("Dune - Saga", [*DUNE[1], _movie(3, "Dune 3", "2026")])
+    await _run(completion, jelly, Tmdb({1: 86, 2: 86, 5: 0}, {86: parts}, seasons={7: [_season(1, 2)]}))
+    assert completion.report().sagas and completion.report().series
+    await _run(completion, jelly, Tmdb())  # saga ids are cached: only the saga and the series fail
+    assert completion.error and completion.report().sagas and completion.report().series

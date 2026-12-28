@@ -29,7 +29,8 @@
 
 **Suites**
 
-- L'analyse de « Compléter » se relance seule quand la dernière a 7 jours. En cas d'échec, nouvel essai après 6 h.
+- L'analyse de « Compléter » se relance seule quand la dernière a 7 jours (1 jour si des œuvres
+  n'ont pas pu être vérifiées). En cas d'échec, le résultat précédent reste et un nouvel essai a lieu après 6 h.
 - Découvrir et Surveillance affichent une ligne « La suite est sortie : … » (admin) qui mène à la page. N'y
   figurent que les épisodes **après** le dernier possédé et les films de saga sortis **après** le plus récent
   possédé, s'ils ont **moins d'un an**, du plus récent au plus ancien. Essai sur la production : 64 suites en tout,

@@ -73,5 +73,6 @@ class AutoBackup:
         finally:
             partial.unlink(missing_ok=True)
         for old in self.copies()[KEEP:]:
-            (self.folder / old.name).unlink(missing_ok=True)
+            if old.name != target.name:  # the clock may be wrong after a reboot
+                (self.folder / old.name).unlink(missing_ok=True)
         return target
