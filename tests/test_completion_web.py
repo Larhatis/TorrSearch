@@ -258,16 +258,35 @@ def test_admin_only(tmp_path):
     assert client.get("/discover/complete", follow_redirects=False).status_code in (302, 303, 307)
 
 
-WITH_SEQUEL = REPORT.model_copy(update={
-    "sagas": [REPORT.sagas[0].model_copy(update={"sequel_ids": [3]})]})
+
+def _days_ago(n):
+    return (datetime.now(UTC).date() - timedelta(days=n)).isoformat()
 
 
-def test_summary_names_what_comes_next_only(tmp_path):
-    client, ctx, *_ = _setup(tmp_path, report=WITH_SEQUEL)
-    html = client.get("/discover/complete/summary").text
+def _next(i, title, days):
+    return SeriesGap(show=_media(i, title, "tv"), holes=[], following=["S02E01"], newest=_days_ago(days))
+
+
+def _film(i, title, days):
+    return _media(i, title).model_copy(update={"released": _days_ago(days)})
+
+
+def _summary(tmp_path, series=(), sagas=()):
+    report = CompletionReport(at=datetime.now(UTC), series=list(series), sagas=list(sagas))
+    client, ctx, *_ = _setup(tmp_path, report=report)
+    return client, ctx, client.get("/discover/complete/summary").text
+
+
+def test_summary_names_the_latest_sequels_newest_first(tmp_path):
+    saga = SagaGap(id=86, name="Dune - Saga", owned=1, total=4, last_owned=_days_ago(700), missing=[
+        _film(1, "Avant Dune", 900), _film(2, "Dune 2", 500), _film(3, "Dune 3", 30)])
+    gap = SeriesGap(show=_media(9, "Trous", "tv"), holes=["S01E04"], following=[])
+    client, ctx, html = _summary(
+        tmp_path, [_next(6, "Vieille", 400), _next(7, "Lost", 200), _next(8, "<b>Dark</b>", 3), gap], [saga])
     assert "La suite est sortie" in html and 'href="/discover/complete"' in html
-    assert "Lost" in html and "&lt;b&gt;Dark" in html and "Dune 3" in html
-    assert "Dune 2" not in html and "Trous" not in html  # older gaps stay on the page
+    assert html.index("&lt;b&gt;Dark") < html.index("Dune 3") < html.index("Lost")
+    # Out for more than a year, or missing before what is owned: on the page only.
+    assert all(title not in html for title in ("Vieille", "Trous", "Avant Dune", "Dune 2", "autre"))
     client.post("/discover/complete/series/7/watch", data={"mode": "next"})
     client.post("/discover/complete/ignore", data={"key": "tv:8"})
     ctx.jellyfin.have = {"movie:3": "x"}
@@ -275,20 +294,17 @@ def test_summary_names_what_comes_next_only(tmp_path):
 
 
 def test_summary_shortens_a_long_list(tmp_path):
-    series = [SeriesGap(show=_media(i, f"Serie {i}", "tv"), holes=[], following=["S02E01"]) for i in range(20, 27)]
-    client, *_ = _setup(tmp_path, report=REPORT.model_copy(update={"series": series, "sagas": []}))
-    html = client.get("/discover/complete/summary").text
+    html = _summary(tmp_path, [_next(i, f"Serie {i}", i) for i in range(20, 27)])[2]
     assert "Serie 22" in html and "Serie 23" not in html and "4 autres" in html
 
 
 def test_summary_is_silent_without_result_or_with_one_from_before(tmp_path):
     client, *_, scans, _ = _setup(tmp_path, report=None)
     assert client.get("/discover/complete/summary").text.strip() == "" and scans == []
-    old = CompletionReport(at=datetime.now(UTC), sagas=REPORT.sagas)
-    assert _setup(tmp_path, report=old)[0].get("/discover/complete/summary").text.strip() == ""
+    assert _setup(tmp_path)[0].get("/discover/complete/summary").text.strip() == ""  # stored by v0.27
 
 
-def test_pages_load_the_summary_for_the_admin_only(tmp_path):
+def test_pages_load_the_summary(tmp_path):
     client, *_ = _setup(tmp_path)
     for page in ("/discover", "/surveillance"):
         assert 'hx-get="/discover/complete/summary"' in client.get(page).text

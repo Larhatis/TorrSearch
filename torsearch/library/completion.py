@@ -31,17 +31,22 @@ class SagaGap(BaseModel):
     owned: int
     total: int  # released movies only
     missing: list[MediaResult]
-    sequel_ids: list[int] = Field(default_factory=list)  # missing, and newer than every owned one
+    last_owned: str | None = None  # release date of the newest owned one
 
     @property
     def sequels(self) -> list[MediaResult]:
-        return [m for m in self.missing if m.tmdb_id in self.sequel_ids]
+        return [m for m in self.missing if self.last_owned and m.released and m.released > self.last_owned]
+
+    @property
+    def newest(self) -> str | None:
+        return max((m.released for m in self.sequels if m.released), default=None)
 
 
 class SeriesGap(BaseModel):
     show: MediaResult
     holes: list[str]  # missing before the last owned episode
     following: list[str]  # missing after it
+    newest: str | None = None  # air date of the last of ``following``
 
 
 class CompletionReport(BaseModel):
@@ -104,11 +109,11 @@ async def scan(jellyfin, tmdb, followed: AnyCollection[int] = (), saga_id=None,
         name, parts = saga
         missing = [m for m in parts if not _is_owned(m, owned_ids, unidentified)]
         if missing:
-            last = max((m.year for m in parts if m.year and m not in missing), default=None)
             report.sagas.append(SagaGap(
                 id=sid, name=name, owned=len(parts) - len(missing), total=len(parts), missing=missing,
-                sequel_ids=[m.tmdb_id for m in missing if last and m.year and m.year > last]))
-    report.sagas.sort(key=lambda s: (not s.sequel_ids, -s.owned / s.total, s.name))
+                last_owned=max((m.released for m in parts if m.released and m not in missing), default=None)))
+    report.sagas.sort(key=lambda s: (-s.owned / s.total, s.name))
+    report.sagas.sort(key=lambda s: s.newest or "", reverse=True)  # stable: the order above settles ties
 
     # -- series (the same show may live in two folders)
     shows: dict[int, list] = {}
@@ -123,7 +128,8 @@ async def scan(jellyfin, tmdb, followed: AnyCollection[int] = (), saga_id=None,
             report.renumbered.append(folders[0].name)
         elif isinstance(gap, SeriesGap):
             report.series.append(gap)
-    report.series.sort(key=lambda g: (not g.following, normalize_title(g.show.title)))
+    report.series.sort(key=lambda g: normalize_title(g.show.title))
+    report.series.sort(key=lambda g: g.newest or "", reverse=True)
     report.renumbered.sort()
 
     if report.failed and report.failed >= len(owned_ids) + len(shows):
@@ -160,15 +166,17 @@ async def series_gap(jellyfin, tmdb, tmdb_id: int, items: list) -> SeriesGap | s
         # Numbered another way (anime mostly): everything would read as missing.
         return "renumbered"
     today = date.today().isoformat()
-    missing = sorted({e.code for e in episodes_known if e.air_date and e.air_date <= today} - have, key=_position)
+    aired = {e.code: e.air_date for e in episodes_known if e.air_date and e.air_date <= today}
+    missing = sorted(aired.keys() - have, key=_position)
     if not missing:
         return None
     show = await tmdb.get_details("tv", tmdb_id)
     if show is None:
         return "unknown"
     last = max(map(_position, have))
-    return SeriesGap(show=show, holes=[e for e in missing if _position(e) < last],
-                     following=[e for e in missing if _position(e) > last])
+    following = [e for e in missing if _position(e) > last]
+    return SeriesGap(show=show, holes=[e for e in missing if _position(e) < last], following=following,
+                     newest=max((aired[e] for e in following), default=None))
 
 
 class LibraryCompletion:

@@ -12,7 +12,8 @@ from torsearch.models import EpisodeInfo, MediaResult, SeasonInfo
 
 
 def _movie(i, title, year):
-    return MediaResult(tmdb_id=i, media_type="movie", title=title, year=year)
+    return MediaResult(tmdb_id=i, media_type="movie", title=title, year=year,
+                       released=f"{year}-06-01" if year else None)
 
 
 def _season(n, episodes, air="2020-01-01", count=None):
@@ -235,12 +236,15 @@ async def test_a_sequel_is_newer_than_the_last_owned_movie():
     assert [m.tmdb_id for m in saga.sequels] == [3]
 
 
-async def test_works_with_a_sequel_come_first():
-    tmdb = Tmdb({1: 86, 11: 5, 21: 6}, {
-        86: DUNE,  # 1 of 2, with a sequel
-        5: ("Avant", [_movie(10, "A", "1990"), _movie(11, "B", "1995")]),
-    }, seasons={7: [_season(1, 3)], 8: [_season(1, 2)]})
-    jelly = Jelly([_film(1), _film(11, "B", 1995), _show(7), _show(8)], {"t7": _eps(1, 1, 3), "t8": _eps(1, 1)})
+async def test_the_newest_sequel_comes_first():
+    tmdb = Tmdb({1: 86, 11: 5, 20: 6}, {
+        86: DUNE,  # sequel of 2024
+        5: ("Avant", [_movie(10, "A", "1990"), _movie(11, "B", "1995")]),  # only an older gap
+        6: ("Ancienne", [_movie(20, "C", "1980"), _movie(21, "D", "1983")]),
+    }, seasons={7: [_season(1, 3)], 8: [_season(1, 2)], 9: [_season(1, 1), _season(2, 2, air="2026-03-01")]})
+    jelly = Jelly([_film(1), _film(11, "B", 1995), _film(20, "C", 1980), _show(7), _show(8), _show(9)],
+                  {"t7": _eps(1, 1, 3), "t8": _eps(1, 1), "t9": _eps(1, 1)})
     report = await scan(jelly, tmdb)
-    assert [s.name for s in report.sagas] == ["Dune - Saga", "Avant"]
-    assert [g.show.tmdb_id for g in report.series] == [8, 7]
+    assert [(s.name, s.newest) for s in report.sagas] == [
+        ("Dune - Saga", "2024-06-01"), ("Ancienne", "1983-06-01"), ("Avant", None)]
+    assert [(g.show.tmdb_id, g.newest) for g in report.series] == [(9, "2026-03-01"), (8, "2020-01-01"), (7, None)]

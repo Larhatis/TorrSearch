@@ -11,7 +11,8 @@ Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6
     copie n'est supprimée et une notification part. Réglages → Maintenance les liste, les télécharge, les restaure.
   - L'analyse de « Compléter » se relance seule au bout de 7 jours. Découvrir et Surveillance affichent « La suite
     est sortie : … » : épisodes après le dernier possédé, films de saga plus récents que ceux possédés
-    (`SagaGap.sequels`). Les manques plus anciens restent sur la page. Rien n'est ajouté sans clic.
+    (`SagaGap.sequels`), sortis depuis moins d'un an (64 suites en production sans cette limite). Le reste est
+    sur la page. Rien n'est ajouté sans clic.
 - v0.27.2 — doublons sous deux titres : le Ménage comparait les noms de fichiers et ratait un film présent sous
   son titre français et son titre original. Il les réunit par l'identifiant TMDB que Jellyfin donne à chaque
   fichier (même montage, un an d'écart au plus). Jellyfin peut se tromper de film : ces copies sont montrées

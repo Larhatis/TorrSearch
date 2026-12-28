@@ -31,7 +31,8 @@
 
 - L'analyse de « Compléter » se relance seule quand la dernière a 7 jours. En cas d'échec, nouvel essai après 6 h.
 - Découvrir et Surveillance affichent une ligne « La suite est sortie : … » (admin) qui mène à la page. N'y
-  figurent que les séries avec des épisodes **après** le dernier possédé, et les films de saga sortis **après** le
-  plus récent possédé. Un vieil épisode ou un ancien film manquant reste sur la page seulement.
-- Ces œuvres passent en tête de la page. « Ignorer » les retire aussi de la ligne.
+  figurent que les épisodes **après** le dernier possédé et les films de saga sortis **après** le plus récent
+  possédé, s'ils ont **moins d'un an**, du plus récent au plus ancien. Essai sur la production : 64 suites en tout,
+  dont des films de 1983 ; les citer toutes cacherait la nouvelle. Le reste est sur la page.
+- La page classe les suites de la plus récente à la plus ancienne. « Ignorer » les retire aussi de la ligne.
 - Rien n'est jamais ajouté sans clic, et aucune notification n'est envoyée.
