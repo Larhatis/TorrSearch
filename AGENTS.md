@@ -21,7 +21,7 @@ dépendances lourdes, pas de build front).
 L'utilisateur (propriétaire du dépôt) est francophone : **parler français**, donner une
 recommandation claire plutôt qu'un catalogue d'options.
 
-## 2. État actuel (v0.27.2)
+## 2. État actuel (v0.28.0)
 
 Fonctionnel et en production chez l'utilisateur (OpenMediaVault, Docker). Ce qui existe : recherche
 multi-trackers, Découvrir (TMDB), Surveillance des films, séries et recherches libres avec envoi
@@ -32,7 +32,7 @@ comptes, notifications, panneau d'état, connecteur Claude (éteint par défaut)
 et surtout *pourquoi* (souvent un incident de production). Y chercher le nom du module avant de le
 modifier ; y ajouter une entrée à chaque version, pas ici.
 
-Qualité : **1253 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
+Qualité : **1346 tests**, ruff et mypy propres, CI GitHub Actions sur chaque push/PR.
 
 ## 3. Démarrer
 
@@ -60,7 +60,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `context.py` | `AppContext` : config courante + clients (recherche, Transmission, TMDB, Jellyfin), reconstruits à chaque changement de réglages. Repli `TMDB_API_KEY` si aucune clé en base. |
 | `config.py` | Modèles pydantic **gelés** de la config (trackers, Transmission, profil, chemins…). |
 | `db/database.py` | Mini document-store sur SQLite (WAL) : `collection(name)` → `get/upsert/delete/all`. |
-| `settings/` | `backup.py` (contrôle d'une sauvegarde avant restauration) ; `store.py` (config persistée en base, amorcée une fois depuis un YAML) ; `mutations.py` (fonctions pures qui renvoient une nouvelle `Config`, valident les noms). |
+| `settings/` | `backup.py` (contrôle d'une sauvegarde avant restauration) ; `autobackup.py` (copie de chaque nuit, 7 gardées) ; `store.py` (config persistée en base, amorcée une fois depuis un YAML) ; `mutations.py` (fonctions pures qui renvoient une nouvelle `Config`, valident les noms). |
 | `indexers/torznab.py` | Client Torznab : recherche, `test()` (`t=caps`), suivi **sûr** des redirections, `RateLimited` sur HTTP 429. |
 | `indexers/throttle.py` | `TrackerThrottle` : une requête à la fois par tracker, délai minimal, pause. |
 | `parser/release.py` | Parseur de nom de release (titre, année, SxxEyy, résolution, source, flag `is_banned_source`, langue, codec). |
@@ -83,6 +83,7 @@ Python 3.12+, **FastAPI + Jinja2 + HTMX**, Tailwind (servi localement), **SQLite
 | `library/following.py` | Ce que « suivre » une série veut dire : épisodes à écarter selon le choix. |
 | `library/calendar.py` | Construction du calendrier « A venir » (épisodes TMDB + dates de sortie des films). |
 | `logbuffer.py` | Journal en mémoire (page Réglages → Maintenance → Journal). |
+| `upkeep.py` | Tâche de fond indépendante de la surveillance : sauvegarde du jour, analyse hebdomadaire de « Compléter ». |
 | `health.py` | Panneau d'état : `check_all()` lance tous les `test()` en parallèle. |
 | `redact.py` | Masque les secrets dans les messages d'erreur affichés. |
 | `users/`, `requests/` | Comptes (PBKDF2) et demandes. |

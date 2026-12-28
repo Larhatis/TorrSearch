@@ -347,4 +347,5 @@ async def test_saga_lists_released_movies_only():
         respx.get("https://api.themoviedb.org/3/collection/87").mock(return_value=httpx.Response(500))
         assert await client.saga(87) is None
     assert saga is not None and saga[0] == "Dune - Saga"
-    assert [(m.tmdb_id, m.year) for m in saga[1]] == [(1, "2021"), (2, "2024")]
+    assert [(m.tmdb_id, m.year, m.released) for m in saga[1]] == [
+        (1, "2021", "2021-09-15"), (2, "2024", "2024-02-27")]

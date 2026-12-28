@@ -2,6 +2,17 @@
 
 Ce qui a changé et pourquoi, du plus récent au plus ancien. Les « règles §6 » renvoient à AGENTS.md.
 
+- Chantier 27 — sauvegarder et chercher les suites sans y penser (v0.28.0, spec
+  `docs/superpowers/specs/2026-12-29-chantier27-taches-de-fond-design.md`) : en production, les seules sauvegardes
+  étaient faites à la main, et la page « Compléter » n'avait jamais été ouverte.
+  - `upkeep.py` : une boucle à part de la surveillance (toutes les 10 min), qui tourne même quand elle est en pause.
+  - `settings/autobackup.py` : une copie par jour, 7 gardées, dans `sauvegardes/` à côté de la base ou dans
+    `TORSEARCH_BACKUP_DIR`. Relue comme le ferait « Restaurer » avant de compter ; en cas d'échec, aucune ancienne
+    copie n'est supprimée et une notification part. Réglages → Maintenance les liste, les télécharge, les restaure.
+  - L'analyse de « Compléter » se relance seule au bout de 7 jours. Découvrir et Surveillance affichent « La suite
+    est sortie : … » : épisodes après le dernier possédé, films de saga plus récents que ceux possédés
+    (`SagaGap.sequels`), sortis depuis moins d'un an (64 suites en production sans cette limite). Le reste est
+    sur la page. Rien n'est ajouté sans clic.
 - v0.27.2 — doublons sous deux titres : le Ménage comparait les noms de fichiers et ratait un film présent sous
   son titre français et son titre original. Il les réunit par l'identifiant TMDB que Jellyfin donne à chaque
   fichier (même montage, un an d'écart au plus). Jellyfin peut se tromper de film : ces copies sont montrées

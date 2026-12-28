@@ -158,6 +158,7 @@ def parse_multi(payload: dict, default_type: str | None = None) -> list[MediaRes
                 title=title,
                 original_title=original_title,
                 year=date[:4] if date else None,
+                released=date or None,
                 overview=item.get("overview") or "",
                 poster_path=item.get("poster_path"),
                 **_rating(item),

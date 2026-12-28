@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
@@ -19,6 +19,7 @@ completion_router = APIRouter(prefix="/discover/complete")
 
 _NO_ANSWER = "{} ne repond pas : rien n'a ete ajoute, reessaie plus tard."
 _NOTHING = "Deja fait : rien a ajouter."
+_RECENT = timedelta(days=365)
 
 
 def _ready(request: Request) -> bool:
@@ -76,6 +77,21 @@ async def completion_page(request: Request):
 @completion_router.get("/body", response_class=HTMLResponse)
 async def completion_body(request: Request):
     return await _render(request)
+
+
+@completion_router.get("/summary", response_class=HTMLResponse)
+async def completion_summary(request: Request):
+    """One line for the pages people open: the sequels of the last year, newest first.
+
+    Never the whole list: with dozens of old sequels, a new one would go unnoticed.
+    """
+    report = await _current(request)
+    works = [(g.newest, g.show.title) for g in report.series] if report else []
+    works += [(m.released, m.title) for s in report.sagas for m in s.sequels] if report else []
+    since = (date.today() - _RECENT).isoformat()
+    recent = sorted((w for w in works if w[0] and w[0] >= since), reverse=True)
+    return templates.TemplateResponse(request, "partials/completion_summary.html", {
+        "titles": [title for _released, title in recent]})
 
 
 @completion_router.get("/status", response_class=HTMLResponse)

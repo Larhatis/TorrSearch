@@ -1,0 +1,24 @@
+{% if auto_backup %}
+<div class="mt-5 border-t border-slate-700/70 pt-4">
+  <p class="mb-3 text-xs text-slate-400">Une copie est faite automatiquement chaque nuit, les 7 dernieres sont gardees dans <code class="break-all rounded bg-slate-800 px-1">{{ auto_backup.folder }}</code>.</p>
+  {% if auto_backup.error %}
+  <p class="mb-3 rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-300"><i class="ti ti-alert-triangle"></i> La derniere tentative a echoue : {{ auto_backup.error }}</p>
+  {% endif %}
+  {% if not backup_copies %}
+  <p class="text-xs text-slate-500">Aucune copie automatique pour l'instant.</p>
+  {% endif %}
+  <ul class="divide-y divide-slate-800">
+    {% for c in backup_copies %}
+    <li class="flex items-center gap-3 py-2 text-xs text-slate-300">
+      <span class="min-w-0 flex-1">{{ c.label }} <span class="text-slate-500">· {{ (c.size / 1000) | round | int }} Ko</span></span>
+      <a href="/settings/backup/auto/{{ c.name }}" download aria-label="Telecharger la copie du {{ c.label }}" class="rounded border border-slate-700 px-2.5 py-1.5 hover:border-emerald-500/50 hover:text-emerald-400"><i class="ti ti-download"></i></a>
+      <form hx-post="/settings/restore" hx-target="#toast" hx-disabled-elt="find button"
+            hx-confirm="Remettre la copie du {{ c.label }} en place ? Les reglages, les comptes et les listes actuels seront remplaces.{% if auth_enabled %} Il faudra te connecter avec le mot de passe de l'epoque.{% endif %}">
+        <input type="hidden" name="copy_name" value="{{ c.name }}">
+        <button class="rounded border border-slate-700 px-2.5 py-1.5 hover:border-emerald-500/50 hover:text-emerald-400 disabled:opacity-50"><i class="ti ti-database-import"></i> Restaurer</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import ValidationError
 
 from torsearch.config import (
@@ -28,7 +28,7 @@ from torsearch.health import check_all
 from torsearch.indexers.torznab import TorznabIndexer
 from torsearch.models import Category
 from torsearch.notifications.notifier import Notifier
-from torsearch.settings.backup import NOT_RESTORED, BackupError, read_backup
+from torsearch.settings.backup import NOT_RESTORED, BackupError, Row, read_backup
 from torsearch.settings.mutations import (
     SettingsError,
     add_channel,
@@ -92,6 +92,11 @@ def _claude_context(request: Request) -> dict:
     }
 
 
+def _copies_context(request: Request) -> dict:
+    auto = getattr(request.app.state, "auto_backup", None)
+    return {"auto_backup": auto, "backup_copies": auto.copies() if auto is not None else []}
+
+
 _TABS = [
     ("connexions", "ti-plug-connected", "Connexions"),
     ("trackers", "ti-rss", "Trackers"),
@@ -118,6 +123,7 @@ async def settings_page(request: Request, restored: bool = False):
             "tmdb_from_env": bool(os.environ.get("TMDB_API_KEY")),
             **_blacklist_context(request),
             **_claude_context(request),
+            **await run_in_threadpool(_copies_context, request),
         }
     )
 
@@ -470,13 +476,28 @@ async def settings_backup(request: Request):
     )
 
 
-def _restore(state, uploaded: UploadFile) -> Path:
-    """Check the file, copy the current database aside, then replace its content. Returns the copy."""
+@settings_router.get("/settings/backup/auto/{name}")
+def download_copy(request: Request, name: str):  # not async: reads the disk
+    auto = getattr(request.app.state, "auto_backup", None)
+    path = auto.path(name) if auto is not None else None
+    if path is None:
+        return Response("Copie introuvable.", status_code=404)
+    return FileResponse(path, media_type="application/vnd.sqlite3", filename=path.name)
+
+
+def _read(source: UploadFile | Path) -> list[Row]:
+    if isinstance(source, Path):
+        return read_backup(source)
     with tempfile.TemporaryDirectory() as tmp:
-        source = Path(tmp) / "backup.db"
-        with source.open("wb") as out:
-            shutil.copyfileobj(uploaded.file, out)
-        rows = read_backup(source)
+        path = Path(tmp) / "backup.db"
+        with path.open("wb") as out:
+            shutil.copyfileobj(source.file, out)
+        return read_backup(path)
+
+
+def _restore(state, source: UploadFile | Path) -> Path:
+    """Check the file, copy the current database aside, then replace its content. Returns the copy."""
+    rows = _read(source)
     safety = state.db.path.with_name(f"torsearch-avant-restauration-{datetime.now():%Y%m%d-%H%M%S}.db")
     state.db.backup_to(safety)
     state.db.replace_all(rows, keep=NOT_RESTORED)
@@ -487,7 +508,8 @@ def _restore(state, uploaded: UploadFile) -> Path:
 
 
 @settings_router.post("/settings/restore", response_class=HTMLResponse)
-async def settings_restore(request: Request, backup: UploadFile | None = File(None)):
+async def settings_restore(request: Request, backup: UploadFile | None = File(None), copy_name: str = Form("")):
+    """Put back an uploaded file, or one of the automatic copies by its name."""
     state = request.app.state
 
     def refused(reason: str):
@@ -495,15 +517,24 @@ async def settings_restore(request: Request, backup: UploadFile | None = File(No
 
     if state.db is None or state.monitor is None:
         return refused("base indisponible.")
-    if backup is None or not backup.filename:
+    source: UploadFile | Path
+    if copy_name:
+        auto = state.auto_backup
+        found = await run_in_threadpool(auto.path, copy_name) if auto is not None else None
+        if found is None:
+            return refused("cette copie n'existe plus.")
+        source = found
+    elif backup is None or not backup.filename:
         return refused("choisis d'abord un fichier.")
-    if (backup.size or 0) > MAX_BACKUP_BYTES:
+    elif (backup.size or 0) > MAX_BACKUP_BYTES:
         return refused("fichier trop gros.")
+    else:
+        source = backup
     if state.monitor.busy:
         return refused("la surveillance est en plein travail, reessaie dans quelques minutes.")
     async with state.monitor.hold():
         try:
-            safety = await run_in_threadpool(_restore, state, backup)
+            safety = await run_in_threadpool(_restore, state, source)
         except BackupError as exc:
             return refused(str(exc))
         except (OSError, sqlite3.Error) as exc:

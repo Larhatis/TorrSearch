@@ -221,7 +221,7 @@ def create_app(
     ctx: AppContext, history=None, monitor=None, auth: AuthSettings | None = None, library=None,
     series_library=None, users=None, requests_store=None, blacklist=None, db=None, log_handler=None,
     grabs=None, public_url: str | None = None, claude_provider=None, verdicts=None,
-    completion=None,
+    completion=None, upkeep=None,
 ) -> FastAPI:
     if auth is None:
         auth = AuthSettings(enabled=False)
@@ -234,11 +234,15 @@ def create_app(
                 await stack.enter_async_context(claude["server"].session_manager.run())
             if monitor is not None:
                 await monitor.start()
+            if upkeep is not None:
+                await upkeep.start()
             try:
                 yield
             finally:
                 if monitor is not None:
                     await monitor.stop()
+                if upkeep is not None:
+                    await upkeep.stop()
                 if completion is not None:
                     await completion.stop()
 
@@ -255,6 +259,7 @@ def create_app(
     app.state.grabs = grabs
     app.state.verdicts = verdicts
     app.state.completion = completion
+    app.state.auto_backup = upkeep.backup if upkeep is not None else None
     app.state.db = db
     app.state.log_handler = log_handler
     app.state.login_throttle = LoginThrottle()

@@ -38,6 +38,7 @@ class MediaResult(BaseModel):
     title: str
     original_title: str | None = None
     year: str | None = None
+    released: str | None = None  # ISO date, in lists only
     overview: str = ""
     poster_path: str | None = None
     rating: float | None = None  # out of 10

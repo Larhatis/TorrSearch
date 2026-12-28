@@ -12,7 +12,8 @@ from torsearch.models import EpisodeInfo, MediaResult, SeasonInfo
 
 
 def _movie(i, title, year):
-    return MediaResult(tmdb_id=i, media_type="movie", title=title, year=year)
+    return MediaResult(tmdb_id=i, media_type="movie", title=title, year=year,
+                       released=f"{year}-06-01" if year else None)
 
 
 def _season(n, episodes, air="2020-01-01", count=None):
@@ -225,3 +226,35 @@ def test_ignore_and_restore(tmp_path):
     assert _completion(tmp_path).ignored() == {"saga:86": "Dune - Saga"}
     completion.restore("saga:86")
     assert completion.ignored() == {}
+
+
+async def test_a_sequel_is_newer_than_the_last_owned_movie():
+    parts = [_movie(1, "Un", "2001"), _movie(2, "Deux", "2004"), _movie(3, "Trois", "2009"), _movie(4, "Quatre", None)]
+    report = await scan(Jelly([_film(2, "Deux", 2004)]), Tmdb({2: 5}, {5: ("Saga", parts)}))
+    [saga] = report.sagas
+    assert [m.tmdb_id for m in saga.missing] == [1, 3, 4]
+    assert [m.tmdb_id for m in saga.sequels] == [3]
+
+
+async def test_the_newest_sequel_comes_first():
+    tmdb = Tmdb({1: 86, 11: 5, 20: 6}, {
+        86: DUNE,  # sequel of 2024
+        5: ("Avant", [_movie(10, "A", "1990"), _movie(11, "B", "1995")]),  # only an older gap
+        6: ("Ancienne", [_movie(20, "C", "1980"), _movie(21, "D", "1983")]),
+    }, seasons={7: [_season(1, 3)], 8: [_season(1, 2)], 9: [_season(1, 1), _season(2, 2, air="2026-03-01")]})
+    jelly = Jelly([_film(1), _film(11, "B", 1995), _film(20, "C", 1980), _show(7), _show(8), _show(9)],
+                  {"t7": _eps(1, 1, 3), "t8": _eps(1, 1), "t9": _eps(1, 1)})
+    report = await scan(jelly, tmdb)
+    assert [(s.name, s.newest) for s in report.sagas] == [
+        ("Dune - Saga", "2024-06-01"), ("Ancienne", "1983-06-01"), ("Avant", None)]
+    assert [(g.show.tmdb_id, g.newest) for g in report.series] == [(9, "2026-03-01"), (8, "2020-01-01"), (7, None)]
+
+
+async def test_a_tmdb_outage_keeps_the_last_result_even_with_known_sagas(tmp_path):
+    completion = _completion(tmp_path)
+    jelly = Jelly([_film(1), _film(2), _film(5, "Seul", 1999), _show(7)], {"t7": _eps(1, 1)})
+    parts = ("Dune - Saga", [*DUNE[1], _movie(3, "Dune 3", "2026")])
+    await _run(completion, jelly, Tmdb({1: 86, 2: 86, 5: 0}, {86: parts}, seasons={7: [_season(1, 2)]}))
+    assert completion.report().sagas and completion.report().series
+    await _run(completion, jelly, Tmdb())  # saga ids are cached: only the saga and the series fail
+    assert completion.error and completion.report().sagas and completion.report().series
