@@ -45,5 +45,6 @@
   <button class="flex items-center justify-center gap-1.5 rounded bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-900"><i class="ti ti-filter"></i> Filtrer</button>
 </form>
 {% endif %}
+{% if has_tmdb and is_admin %}<div hx-get="/discover/complete/summary" hx-trigger="load" hx-swap="outerHTML"></div>{% endif %}
 <div id="media-results"{% if has_tmdb %} hx-get="/discover/trending" hx-trigger="load"{% endif %}></div>
 {% endblock %}

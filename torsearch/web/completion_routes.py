@@ -78,6 +78,15 @@ async def completion_body(request: Request):
     return await _render(request)
 
 
+@completion_router.get("/summary", response_class=HTMLResponse)
+async def completion_summary(request: Request):
+    """One line for the pages people open: what came out after what they own, never the older gaps."""
+    report = await _current(request)
+    titles = [g.show.title for g in report.series if g.following] if report else []
+    titles += [m.title for s in report.sagas for m in s.sequels] if report else []
+    return templates.TemplateResponse(request, "partials/completion_summary.html", {"titles": titles})
+
+
 @completion_router.get("/status", response_class=HTMLResponse)
 async def completion_status(request: Request):
     """Polled during a scan, so that the list itself is only redrawn once, at the end."""

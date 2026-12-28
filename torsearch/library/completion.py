@@ -31,6 +31,11 @@ class SagaGap(BaseModel):
     owned: int
     total: int  # released movies only
     missing: list[MediaResult]
+    sequel_ids: list[int] = Field(default_factory=list)  # missing, and newer than every owned one
+
+    @property
+    def sequels(self) -> list[MediaResult]:
+        return [m for m in self.missing if m.tmdb_id in self.sequel_ids]
 
 
 class SeriesGap(BaseModel):
@@ -99,9 +104,11 @@ async def scan(jellyfin, tmdb, followed: AnyCollection[int] = (), saga_id=None,
         name, parts = saga
         missing = [m for m in parts if not _is_owned(m, owned_ids, unidentified)]
         if missing:
-            report.sagas.append(SagaGap(id=sid, name=name, owned=len(parts) - len(missing), total=len(parts),
-                                        missing=missing))
-    report.sagas.sort(key=lambda s: (-s.owned / s.total, s.name))
+            last = max((m.year for m in parts if m.year and m not in missing), default=None)
+            report.sagas.append(SagaGap(
+                id=sid, name=name, owned=len(parts) - len(missing), total=len(parts), missing=missing,
+                sequel_ids=[m.tmdb_id for m in missing if last and m.year and m.year > last]))
+    report.sagas.sort(key=lambda s: (not s.sequel_ids, -s.owned / s.total, s.name))
 
     # -- series (the same show may live in two folders)
     shows: dict[int, list] = {}
@@ -116,7 +123,7 @@ async def scan(jellyfin, tmdb, followed: AnyCollection[int] = (), saga_id=None,
             report.renumbered.append(folders[0].name)
         elif isinstance(gap, SeriesGap):
             report.series.append(gap)
-    report.series.sort(key=lambda g: normalize_title(g.show.title))
+    report.series.sort(key=lambda g: (not g.following, normalize_title(g.show.title)))
     report.renumbered.sort()
 
     if report.failed and report.failed >= len(owned_ids) + len(shows):

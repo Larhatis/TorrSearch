@@ -30,7 +30,7 @@ se configure entièrement au clic et s'intègre à ton serveur Jellyfin.
 | Domaine | Détail |
 | --- | --- |
 | Recherche | Multi-trackers **Torznab** en parallèle, résultats fusionnés et dédoublonnés, avec filtres et tri (seeders, taille, qualité, exclusion de mots). |
-| Découverte | **TMDB** : tendances au chargement et recherche par vrai titre (affiches), note, durée, bande-annonce et plateformes françaises, puis les torrents en un clic. |
+| Découverte | **TMDB** : tendances au chargement et recherche par vrai titre (affiches), note, durée, bande-annonce et plateformes françaises, puis les torrents en un clic. Chaque semaine, l'app compare ta bibliothèque Jellyfin à TMDB et signale les nouvelles saisons et les suites sorties. |
 | Bibliothèque | **Films & Séries** (Radarr-lite + Sonarr-lite) : marque un titre « voulu », l'app récupère automatiquement le film ou chaque nouvel épisode dès qu'une release conforme au profil de qualité apparaît. Au moment de suivre, l'app montre ce que les trackers proposent en 4K, 1080p ou 720p et te laisse choisir. |
 | Jellyfin | Marque ce que tu possèdes déjà (« Dans Jellyfin ») et ouvre la lecture d'un clic ; Jellyfin reste ton serveur média. |
 | Surveillance | Recherches sauvegardées qui tournent en tâche de fond et grabbent (ou signalent) les nouveautés. Le flux **RSS** de chaque tracker est lu une fois par cycle ; les recherches ciblées ne sont relancées que lorsqu'elles sont utiles (plus souvent juste après la diffusion d'un épisode). Les **PROPER/REPACK** et, en option, les meilleures qualités remplacent automatiquement une release récente. |
@@ -44,7 +44,7 @@ se configure entièrement au clic et s'intègre à ton serveur Jellyfin.
 | Configuration | Tout depuis l'interface (page **Réglages**, en onglets) : trackers, Transmission, profil de qualité, Jellyfin, dossiers, comptes. |
 | Ménage | Films et saisons **déjà vus** dans Jellyfin (par qui, quand, quelle taille), doublons et torrents en erreur : tu coches, TorrSearch supprime le torrent et ses fichiers. |
 | Claude | Connecteur **MCP** : depuis l'app Claude (web ou mobile), demande « trouve-moi la meilleure version de… » ; Claude cherche sur tes trackers, compare codec, HDR/Dolby Vision, poids et langue, lance le téléchargement et suit la série. Il ne peut rien supprimer et ne voit aucune clé de tracker. |
-| Maintenance | Sauvegarde de la base en un clic, **journal** des événements (secrets masqués), route `/healthz` utilisée par le `HEALTHCHECK` Docker. |
+| Maintenance | Sauvegarde de la base chaque nuit (7 copies gardées) ou en un clic, **journal** des événements (secrets masqués), route `/healthz` utilisée par le `HEALTHCHECK` Docker. |
 
 ## Démarrage rapide (Docker)
 
@@ -85,6 +85,7 @@ Tout se règle dans l'interface ; quelques options passent par l'environnement (
 | Découverte | Réglages → Découverte (TMDB), ou `TMDB_API_KEY` | Clé gratuite sur [themoviedb.org](https://www.themoviedb.org/) (Paramètres → API du site TMDB). La clé saisie dans Réglages est prioritaire. Active la page **Découvrir** et la bibliothèque. |
 | Jellyfin | Réglages → Jellyfin | URL + clé API, pour marquer les médias déjà présents et proposer la lecture. |
 | Authentification | `TORSEARCH_USERNAME` / `TORSEARCH_PASSWORD` | Active la connexion ; ce compte devient l'**administrateur** au premier démarrage. Désactivée si l'une manque. |
+| Dossier des sauvegardes | `TORSEARCH_BACKUP_DIR` | `sauvegardes/` à côté de la base par défaut ; à placer de préférence sur un autre disque. |
 | Fuseau horaire | `TZ` | `Europe/Paris` par défaut dans l'image Docker. |
 
 ## Rôles & demandes
@@ -178,10 +179,12 @@ version 0.20.1, la dernière à les importer. La clé de session (`.session_secr
 à côté de la base : avec `TORSEARCH_DB=/data/torsearch.db`, elle survit aux recréations du
 conteneur.
 
-**Sauvegarde** : Réglages → Maintenance → « Télécharger la sauvegarde ». Pour la
-remettre en place, choisis le fichier au même endroit puis « Restaurer » : l'état précédent est copié
-à côté de la base (`torsearch-avant-restauration-….db`) et la surveillance reste en pause jusqu'à ce
-que tu la réactives.
+**Sauvegarde** : une copie est faite chaque nuit dans `sauvegardes/`, à côté de la base, et les 7 dernières
+sont gardées. Pour qu'elle survive à une panne du disque, monte un dossier d'un **autre disque** dans le conteneur
+(accessible en écriture à l'utilisateur 1000) et indique-le dans `TORSEARCH_BACKUP_DIR`. Réglages → Maintenance liste
+ces copies et permet aussi de télécharger l'état actuel. Pour revenir en arrière, clique sur « Restaurer » à
+côté d'une copie, ou choisis un fichier au même endroit : l'état précédent est copié à côté de la base
+(`torsearch-avant-restauration-….db`) et la surveillance reste en pause jusqu'à ce que tu la réactives.
 
 ## Développement
 

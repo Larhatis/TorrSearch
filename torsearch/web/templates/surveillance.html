@@ -1,4 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
+<div hx-get="/discover/complete/summary" hx-trigger="load" hx-swap="outerHTML"></div>
 {% include "partials/surveillance_body.html" %}
 {% endblock %}

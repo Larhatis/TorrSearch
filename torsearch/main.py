@@ -20,7 +20,9 @@ from torsearch.monitor.schedule import SearchSchedule
 from torsearch.monitor.verdicts import SearchVerdicts
 from torsearch.requests.store import RequestStore
 from torsearch.search.outages import TrackerOutages
+from torsearch.settings.autobackup import AutoBackup
 from torsearch.settings.store import SettingsStore
+from torsearch.upkeep import Upkeep
 from torsearch.users.store import UserStore
 from torsearch.web.auth import AuthSettings
 from torsearch.web.routes import create_app
@@ -80,12 +82,15 @@ def build_app(
         TorrSearchOAuthProvider(db.collection("oauth"), users, auth.secret_key, public_url)
         if public_url and auth.enabled else None
     )
+    completion = LibraryCompletion(db.collection("completion"), db.collection("movie_sagas"))
+    # Another disk is safer: a copy next to the database is lost with it.
+    backup_dir = os.environ.get("TORSEARCH_BACKUP_DIR", "").strip() or db.path.with_name("sauvegardes")
     return create_app(
         ctx, history=history, monitor=monitor, auth=auth,
         library=library, series_library=series_library, users=users,
         requests_store=requests_store, blacklist=blacklist, db=db, log_handler=log_handler, grabs=grabs,
         public_url=public_url, claude_provider=claude_provider, verdicts=verdicts,
-        completion=LibraryCompletion(db.collection("completion"), db.collection("movie_sagas")),
+        completion=completion, upkeep=Upkeep(ctx, series_library, completion, AutoBackup(db, backup_dir)),
     )
 
 
